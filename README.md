@@ -11,7 +11,9 @@ automatically on the first `cargo` command.
 cargo xtask verify
 ```
 
-runs every project check: formatting, clippy with warnings denied, and tests.
+runs every project check: formatting, clippy with warnings denied, and tests. CI
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same command on every push to
+`main` and on every pull request.
 
 ## Documentation
 
