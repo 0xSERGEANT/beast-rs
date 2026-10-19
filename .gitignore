@@ -1,0 +1,14 @@
+# Cargo build output, including fuzz/target/
+target/
+
+# cargo-fuzz
+fuzz/artifacts/
+fuzz/corpus/
+fuzz/coverage/
+
+# cargo-mutants
+mutants.out/
+mutants.out.old/
+
+# beast-arena experiment results
+crates/beast-arena/out/
