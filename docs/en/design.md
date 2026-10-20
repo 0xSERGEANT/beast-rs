@@ -197,7 +197,7 @@ The only part of the system that works with bitboards directly. All of its modul
 | `zobrist` | keys for pieces, castling rights, en passant, and side to move | `pub(crate)` |
 | `board_state` | the `by_kind[6]` and `by_color[2]` arrays and the `[Option<Piece>; 64]` mailbox | `pub(crate)` |
 
-**Why magic rather than PEXT.** Magic bitboards were chosen as the primary implementation because they are equally fast on any x86-64 or ARM processor, whereas the PEXT instruction is very slow on AMD Zen 1/2. PEXT can be added later as an alternative behind a feature flag, at which point the two independent implementations will make a convenient pair for differential testing.
+**Magic bitboards.** Magic bitboards are the primary implementation of bishop and rook attacks ([ADR 0004](decisions/0004-magic-bitboards-over-pext.md)).
 
 **Build-time table generation.** Magic numbers and Zobrist keys are produced by `build.rs` with a fixed seed and written to `OUT_DIR`. Since the tables never change at runtime, they do not violate the explicit-state principle. Generated code is excluded from coverage metrics; the generation logic itself lives in a separate module included both in `build.rs` and in the tests, so it is tested like ordinary code.
 
