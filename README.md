@@ -27,6 +27,8 @@ git config core.hooksPath .githooks
 
 - [Design doc](docs/en/design.md) (Ukrainian original: [docs/ua/design.md](docs/ua/design.md))
 - [Architecture](ARCHITECTURE.md): crates, allowed dependencies, where to find things
+- [Architecture decisions](docs/en/decisions/) (MADR 4; Ukrainian originals in
+  [docs/ua/decisions/](docs/ua/decisions/))
 
 ## License
 
