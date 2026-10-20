@@ -464,7 +464,7 @@ pub enum TimePolicy { FixedPerMove(Duration), Nodes(u64), Depth(Depth) }
 | `beast_uci::parser` | parses protocol lines into `Command`; a pure function that serves as a fuzzing target |
 | `beast_uci::session` | reads stdin, calls `Engine` methods, prints `info` and `bestmove` |
 
-**The book is not used in experiments.** Matches start from a set of balanced positions (Section 12); otherwise the results would reflect the peculiarities of a few openings rather than the effect of aggression. If a custom book is implemented, it will be used only for demonstrations.
+**The book is not used in experiments.** Matches start from a set of balanced positions (Section 12; [ADR 0012](decisions/0012-experiment-methodology.md)).
 
 **Search runs on a separate thread.** The `go` method starts the search on a background thread and returns a `SearchHandle`, while `stop` sets an `AtomicBool`. The search itself remains single-threaded, so reproducibility is preserved.
 
@@ -477,7 +477,7 @@ The `beast-arena` binary crate turns the research questions into runs that can b
 1. `beast-arena plan` reads an experiment description from TOML and produces engine configurations: `StyleProfile` profiles, limits, and seeds.
 2. `beast-arena run` runs `fastchess` on a set of balanced starting positions; each position is played twice, with the engines swapping colors.
 3. `beast-arena metrics` replays the PGN through `Position`, computes style metrics, and saves them to CSV.
-4. `beast-arena stats` computes Elo with a 95% confidence interval using the pentanomial model and produces charts for the report.
+4. `beast-arena stats` computes Elo with a 95% confidence interval using the pentanomial model and produces charts for the report ([ADR 0012](decisions/0012-experiment-methodology.md)).
 
 **Style metrics** (defined formally so that they can be verified by tests)
 
@@ -498,7 +498,7 @@ The `beast-arena` binary crate turns the research questions into runs that can b
 
 In total this is about 20,000 games. At \~50 ms per move with 8 matches running in parallel, this takes roughly 3–5 hours of machine time, i.e., a single overnight run. The `UCI_Elo` levels for E3 will be chosen after the strength of the baseline engine has been measured, so that the opponents are close to it in strength. Stockfish's nominal levels are calibrated for longer time controls, so the actual strength of each level at 50 ms per move is measured with separate matches rather than taken at face value.
 
-**Strength regression control.** Throughout development, every search change that affects play is validated by an SPRT match against the previous version with hypotheses \[0, 5\] Elo. This uses the same statistical machinery as the study, only as a regression test. Refactorings without functional changes are verified more cheaply, by matching the bench fingerprint (Section 13).
+**Strength regression control.** Every search change that affects play is validated by an SPRT match against the previous version with hypotheses \[0, 5\] Elo, and refactorings without functional changes by matching the bench fingerprint (Section 13; [ADR 0012](decisions/0012-experiment-methodology.md)).
 
 ## 13. Testing by Layer
 
