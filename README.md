@@ -16,6 +16,13 @@ automatically on the first `cargo` command.
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `cargo xtask verify` on every push
 to `main` and on every pull request.
 
+Git hooks in [`.githooks/`](.githooks) run the same checks locally: `pre-commit` runs
+`cargo fmt --all --check`, `pre-push` runs `cargo xtask verify`. Enable them once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Documentation
 
 - [Design doc](docs/en/design.md) (Ukrainian original: [docs/ua/design.md](docs/ua/design.md))
