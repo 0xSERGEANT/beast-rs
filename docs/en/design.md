@@ -55,7 +55,7 @@ Functionality is divided into three tiers: MVP, minimal heuristic set, and nice 
 
 **Out of Scope**
 
-- NNUE and other neural network evaluations (the style must be defined by explicit, measurable parameters).
+- NNUE and other neural network evaluations (the style must be defined by explicit, measurable parameters; [ADR 0011](decisions/0011-classical-evaluation-without-nnue.md)).
 - Multi-threaded search (it breaks the determinism required by tests and experiments; [ADR 0010](decisions/0010-single-threaded-deterministic-search.md)).
 - Games against humans as evidence (a statistically significant number of games cannot be collected).
 - Chess960 and other chess variants.
