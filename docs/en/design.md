@@ -1,6 +1,6 @@
 # Design Doc: beast-rs — a chess engine with a parameterized playing style
 
-Status: Draft
+Status: Accepted
 
 Oct 10, 2026 · Yaroslav Krynytskyi · IM-44
 
@@ -524,3 +524,7 @@ Layer boundaries are also natural testing points: everything above a boundary is
 **Bug-lab.** The `buglab/` directory contains at least 25 patches, each introducing a single logic error: an incorrect en passant capture, castling rights not revoked after a rook is captured, a wrong pin mask, a missed Zobrist update, and so on. A script applies the patches one at a time to a clean copy of the code and runs the tests; each patch must cause at least one test to fail. A mapping table "defect → test that caught it" will be included in the report. The patches are tied to a specific commit; if a patch no longer applies after code changes, it is updated together with those changes.
 
 **How bug-lab differs from cargo-mutants.** Mutation testing shows whether the tests react to mechanical changes in the code. Bug-lab checks whether the tests catch precisely the kinds of bugs that typically occur when developing chess engines. Together, these two metrics give a fuller picture of test quality.
+
+## 14. Changes after approval
+
+None yet.
