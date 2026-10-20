@@ -261,10 +261,10 @@ impl Position {
 **Decisions**
 
 - The Zobrist key is exposed as an opaque `u64` ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
+- Moves are undone with `make_move` / `unmake_move` and an internal `StateInfo` stack ([ADR 0005](decisions/0005-make-unmake-with-state-stack.md)).
 
 | Question | Chosen option | Alternatives considered and why they were rejected |
 | --- | --- | --- |
-| Undoing a move | `make_move` / `unmake_move` with an internal `StateInfo` stack | An exposed `Undo` structure would make it possible to undo the wrong move by mistake. Copy-make is simpler but costs about 200 bytes per node. |
 | Move legality | the generator returns only legal moves, using pin masks and check-evasion masks | Pseudo-legal generation is faster but shifts the legality check to the search and weakens the API's guarantees. |
 | Generation by category | separate `generate::<Captures>`, `<Quiets>`, `<Evasions>` | A single generator would force sorting the entire list even when a cutoff occurs on the very first move. |
 | SEE | implemented in layer 2 as `see_ge` | SEE requires x-ray attacks and therefore bitboards. It cannot be moved out of `beast-core` without breaking encapsulation. |
