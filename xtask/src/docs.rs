@@ -202,8 +202,13 @@ fn has_scheme(target: &str) -> bool {
     })
 }
 
+/// Tables, and YAML front matter (ADRs) parsed as metadata instead of a
+/// thematic break followed by a setext heading.
 fn parser(markdown: &str) -> Parser<'_> {
-    Parser::new_ext(markdown, Options::ENABLE_TABLES)
+    Parser::new_ext(
+        markdown,
+        Options::ENABLE_TABLES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS,
+    )
 }
 
 fn is_markdown(path: &Path) -> bool {
@@ -242,6 +247,16 @@ graph TD
 
 `[not a link](missing.md)` and <https://example.com> and [site](https://rustup.rs).
 ";
+
+    #[test]
+    fn front_matter_is_not_a_heading() {
+        let adr = "---\nstatus: accepted\ndate: 2026-10-10\n---\n\n# Title\n";
+        let expected = Structure {
+            headings: [1, 0, 0, 0, 0, 0],
+            ..Structure::default()
+        };
+        assert_eq!(Structure::of(adr), expected);
+    }
 
     #[test]
     fn counts_structure_outside_code() {

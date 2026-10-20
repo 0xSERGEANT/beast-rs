@@ -1,6 +1,6 @@
 # Design Doc: beast-rs — a chess engine with a parameterized playing style
 
-Status: Draft
+Status: Accepted
 
 Oct 10, 2026 · Yaroslav Krynytskyi · IM-44
 
@@ -55,8 +55,8 @@ Functionality is divided into three tiers: MVP, minimal heuristic set, and nice 
 
 **Out of Scope**
 
-- NNUE and other neural network evaluations (the style must be defined by explicit, measurable parameters).
-- Multi-threaded search (it breaks the determinism required by tests and experiments).
+- NNUE and other neural network evaluations (the style must be defined by explicit, measurable parameters; [ADR 0011](decisions/0011-classical-evaluation-without-nnue.md)).
+- Multi-threaded search (it breaks the determinism required by tests and experiments; [ADR 0010](decisions/0010-single-threaded-deterministic-search.md)).
 - Games against humans as evidence (a statistically significant number of games cannot be collected).
 - Chess960 and other chess variants.
 
@@ -65,15 +65,15 @@ Functionality is divided into three tiers: MVP, minimal heuristic set, and nice 
 The key boundary in the system is the Position API. Code above it never deals with the `Bitboard` type, raw `u64` values, or attack tables. The compiler enforces this boundary through Rust's visibility rules and the split into crates, so it does not depend on developer discipline.
 
 1. **One-way dependencies.** Each layer accesses only the public interface of the layers below it. Cyclic dependencies between crates are impossible: Cargo does not allow them.
-2. **Layer boundaries coincide with crate boundaries.** Layers 0–2 are combined in the `beast-core` crate, and the bitboards inside it have `pub(crate)` visibility. Other crates simply cannot import them.
-3. **A set of squares as a domain concept.** Evaluation and search work with the opaque `SquareSet` type, which supports set operations, iteration, and domain-specific shifts (for example, "one rank forward for a given color"). Its internal representation is hidden, so switching to a different board representation will not require changes in the upper layers.
-4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations.
-5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever.
+2. **Layer boundaries coincide with crate boundaries.** Layers 0–2 are combined in the `beast-core` crate, and the bitboards inside it have `pub(crate)` visibility. Other crates simply cannot import them ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
+3. **A set of squares as a domain concept.** Evaluation and search work with the opaque `SquareSet` type, which supports set operations, iteration, and domain-specific shifts (for example, "one rank forward for a given color"). Its internal representation is hidden, so switching to a different board representation will not require changes in the upper layers ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
+4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations ([ADR 0003](decisions/0003-static-dispatch-search-knows-only-traits.md)).
+5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever ([ADR 0009](decisions/0009-style-as-data.md)).
 6. **State is passed explicitly.** The transposition table and the history and killer tables belong to the search context; there are no global variables. The only exception is the immutable attack tables and Zobrist keys generated at build time.
-7. **Reproducibility.** Search is single-threaded, supports node limits, and uses no randomness without a fixed seed. In node-limited mode with cleared search tables, the engine selects the same move and visits the same number of nodes for identical inputs.
+7. **Reproducibility.** Search is single-threaded, supports node limits, and uses no randomness without a fixed seed. In node-limited mode with cleared search tables, the engine selects the same move and visits the same number of nodes for identical inputs ([ADR 0010](decisions/0010-single-threaded-deterministic-search.md)).
 8. **Invariant checking.** Critical conditions (consistency of the board representations, Zobrist correctness) are checked with `debug_assert!`, and the same conditions are expressed as proptest properties in the tests.
 
-**Architecture test.** CI runs `cargo xtask arch`, which reads `cargo metadata` and compares the actual dependency graph between crates with the allowed one. Any dependency that bypasses the layering fails the build.
+**Architecture test.** CI checks the dependency graph between crates with `cargo xtask arch` ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
 
 ## 4. Layer Overview
 
@@ -163,7 +163,7 @@ This layer describes chess concepts and knows nothing about how the board is sto
 | `TaperedScore` | pair of middlegame and endgame values | two `i32` | `+`, `*`, `taper(phase)` |
 | `Depth`, `Ply` | search depth and distance from the root | `i32` / `u16` | arithmetic without mixing units |
 
-**Why `SquareSet` lives in layer 0.** This type preserves the speed of bitboards without exposing them. To evaluation and search, `SquareSet` is an ordinary set of squares with domain operations. It can be created from a raw `u64` only through a `pub(crate)` constructor, that is, only within `beast-core`.
+**`SquareSet` in layer 0.** `SquareSet` preserves the speed of bitboards without exposing them ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
 
 ```
 // beast_core::types
@@ -197,7 +197,7 @@ The only part of the system that works with bitboards directly. All of its modul
 | `zobrist` | keys for pieces, castling rights, en passant, and side to move | `pub(crate)` |
 | `board_state` | the `by_kind[6]` and `by_color[2]` arrays and the `[Option<Piece>; 64]` mailbox | `pub(crate)` |
 
-**Why magic rather than PEXT.** Magic bitboards were chosen as the primary implementation because they are equally fast on any x86-64 or ARM processor, whereas the PEXT instruction is very slow on AMD Zen 1/2. PEXT can be added later as an alternative behind a feature flag, at which point the two independent implementations will make a convenient pair for differential testing.
+**Magic bitboards.** Magic bitboards are the primary implementation of bishop and rook attacks ([ADR 0004](decisions/0004-magic-bitboards-over-pext.md)).
 
 **Build-time table generation.** Magic numbers and Zobrist keys are produced by `build.rs` with a fixed seed and written to `OUT_DIR`. Since the tables never change at runtime, they do not violate the explicit-state principle. Generated code is excluded from coverage metrics; the generation logic itself lives in a separate module included both in `build.rs` and in the tests, so it is tested like ordinary code.
 
@@ -260,13 +260,10 @@ impl Position {
 
 **Decisions**
 
-| Question | Chosen option | Alternatives considered and why they were rejected |
-| --- | --- | --- |
-| Undoing a move | `make_move` / `unmake_move` with an internal `StateInfo` stack | An exposed `Undo` structure would make it possible to undo the wrong move by mistake. Copy-make is simpler but costs about 200 bytes per node. |
-| Move legality | the generator returns only legal moves, using pin masks and check-evasion masks | Pseudo-legal generation is faster but shifts the legality check to the search and weakens the API's guarantees. |
-| Generation by category | separate `generate::<Captures>`, `<Quiets>`, `<Evasions>` | A single generator would force sorting the entire list even when a cutoff occurs on the very first move. |
-| SEE | implemented in layer 2 as `see_ge` | SEE requires x-ray attacks and therefore bitboards. It cannot be moved out of `beast-core` without breaking encapsulation. |
-| Zobrist key | exposed as an opaque `u64` | The key is needed by the TT and by repetition detection, but its internal structure stays hidden. |
+- The Zobrist key is exposed as an opaque `u64` ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
+- Moves are undone with `make_move` / `unmake_move` and an internal `StateInfo` stack ([ADR 0005](decisions/0005-make-unmake-with-state-stack.md)).
+- The generator returns only legal moves, split by category: `generate::<Captures>`, `<Quiets>`, `<Evasions>` ([ADR 0006](decisions/0006-legal-move-generation-by-category.md)).
+- SEE is implemented in layer 2 as `see_ge` ([ADR 0007](decisions/0007-see-in-beast-core.md)).
 
 **Position invariants** (enforced by tests and `debug_assert!`):
 
@@ -321,9 +318,9 @@ pub struct EvalTrace { /* (Term, Color, TaperedScore) for each term */ }
 
 **`EvalTrace` for testing.** The `evaluate_traced` method returns the contribution of each term separately. This underpins unit tests of individual terms, per-term symmetry checks, and possible future weight tuning via Texel tuning.
 
-**Computed from scratch.** The evaluation is recomputed in full every time, with no incremental updates. An incremental PSQT would require `make_move` to know about evaluation, which would couple layers 2 and 3. If profiling shows that evaluation takes more than \~50% of the time, we will add a pawn structure cache; it will require a `Position::pawn_key()` method.
+**Computed from scratch.** The evaluation is recomputed in full every time, with no incremental updates ([ADR 0008](decisions/0008-evaluation-from-scratch.md)).
 
-**Evaluation is style-neutral.** The initiative terms are no different from the rest: they are ordinary components with their own weights. How a style profile is turned into weights is described in Section 10.
+**Evaluation is style-neutral.** The initiative terms are no different from the rest: they are ordinary components with their own weights. How a style profile is turned into weights is described in Section 10 ([ADR 0009](decisions/0009-style-as-data.md)).
 
 ## 9. Layer 4 — Search (beast-search)
 
@@ -387,7 +384,7 @@ impl SearchPolicy for ClassicalPolicy {}
 
 The default implementations correspond to the classical engine, so `ClassicalPolicy` contains no code at all. Computing `MoveFacts` costs almost nothing: the search computes `is_capture`, `gives_check`, and SEE anyway, and `hits_king_zone` is the intersection of the piece's attacks from the destination square with the enemy king zone, that is, a few `SquareSet` operations.
 
-**How we guarantee that search knows only the trait.** `ClassicalEval` in `beast-eval` is available only when the `classical` feature is enabled (it is on by default). `beast-search` depends on `beast-eval` with `default-features = false`, and CI additionally runs `cargo check -p beast-search`. If the search code ever references `ClassicalEval`, this check fails.
+**Search knows only the trait.** `beast-search` depends on `beast-eval` without the `classical` feature, so it sees only the `Evaluator` trait ([ADR 0003](decisions/0003-static-dispatch-search-knows-only-traits.md)).
 
 ## 10. Layer 5 — Strategy: Style and Aggression (beast-style)
 
@@ -467,7 +464,7 @@ pub enum TimePolicy { FixedPerMove(Duration), Nodes(u64), Depth(Depth) }
 | `beast_uci::parser` | parses protocol lines into `Command`; a pure function that serves as a fuzzing target |
 | `beast_uci::session` | reads stdin, calls `Engine` methods, prints `info` and `bestmove` |
 
-**The book is not used in experiments.** Matches start from a set of balanced positions (Section 12); otherwise the results would reflect the peculiarities of a few openings rather than the effect of aggression. If a custom book is implemented, it will be used only for demonstrations.
+**The book is not used in experiments.** Matches start from a set of balanced positions (Section 12; [ADR 0012](decisions/0012-experiment-methodology.md)).
 
 **Search runs on a separate thread.** The `go` method starts the search on a background thread and returns a `SearchHandle`, while `stop` sets an `AtomicBool`. The search itself remains single-threaded, so reproducibility is preserved.
 
@@ -480,7 +477,7 @@ The `beast-arena` binary crate turns the research questions into runs that can b
 1. `beast-arena plan` reads an experiment description from TOML and produces engine configurations: `StyleProfile` profiles, limits, and seeds.
 2. `beast-arena run` runs `fastchess` on a set of balanced starting positions; each position is played twice, with the engines swapping colors.
 3. `beast-arena metrics` replays the PGN through `Position`, computes style metrics, and saves them to CSV.
-4. `beast-arena stats` computes Elo with a 95% confidence interval using the pentanomial model and produces charts for the report.
+4. `beast-arena stats` computes Elo with a 95% confidence interval using the pentanomial model and produces charts for the report ([ADR 0012](decisions/0012-experiment-methodology.md)).
 
 **Style metrics** (defined formally so that they can be verified by tests)
 
@@ -501,7 +498,7 @@ The `beast-arena` binary crate turns the research questions into runs that can b
 
 In total this is about 20,000 games. At \~50 ms per move with 8 matches running in parallel, this takes roughly 3–5 hours of machine time, i.e., a single overnight run. The `UCI_Elo` levels for E3 will be chosen after the strength of the baseline engine has been measured, so that the opponents are close to it in strength. Stockfish's nominal levels are calibrated for longer time controls, so the actual strength of each level at 50 ms per move is measured with separate matches rather than taken at face value.
 
-**Strength regression control.** Throughout development, every search change that affects play is validated by an SPRT match against the previous version with hypotheses \[0, 5\] Elo. This uses the same statistical machinery as the study, only as a regression test. Refactorings without functional changes are verified more cheaply, by matching the bench fingerprint (Section 13).
+**Strength regression control.** Every search change that affects play is validated by an SPRT match against the previous version with hypotheses \[0, 5\] Elo, and refactorings without functional changes by matching the bench fingerprint (Section 13; [ADR 0012](decisions/0012-experiment-methodology.md)).
 
 ## 13. Testing by Layer
 
@@ -527,3 +524,7 @@ Layer boundaries are also natural testing points: everything above a boundary is
 **Bug-lab.** The `buglab/` directory contains at least 25 patches, each introducing a single logic error: an incorrect en passant capture, castling rights not revoked after a rook is captured, a wrong pin mask, a missed Zobrist update, and so on. A script applies the patches one at a time to a clean copy of the code and runs the tests; each patch must cause at least one test to fail. A mapping table "defect → test that caught it" will be included in the report. The patches are tied to a specific commit; if a patch no longer applies after code changes, it is updated together with those changes.
 
 **How bug-lab differs from cargo-mutants.** Mutation testing shows whether the tests react to mechanical changes in the code. Bug-lab checks whether the tests catch precisely the kinds of bugs that typically occur when developing chess engines. Together, these two metrics give a fuller picture of test quality.
+
+## 14. Changes after approval
+
+None yet.
