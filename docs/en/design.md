@@ -318,7 +318,7 @@ pub struct EvalTrace { /* (Term, Color, TaperedScore) for each term */ }
 
 **`EvalTrace` for testing.** The `evaluate_traced` method returns the contribution of each term separately. This underpins unit tests of individual terms, per-term symmetry checks, and possible future weight tuning via Texel tuning.
 
-**Computed from scratch.** The evaluation is recomputed in full every time, with no incremental updates. An incremental PSQT would require `make_move` to know about evaluation, which would couple layers 2 and 3. If profiling shows that evaluation takes more than \~50% of the time, we will add a pawn structure cache; it will require a `Position::pawn_key()` method.
+**Computed from scratch.** The evaluation is recomputed in full every time, with no incremental updates ([ADR 0008](decisions/0008-evaluation-from-scratch.md)).
 
 **Evaluation is style-neutral.** The initiative terms are no different from the rest: they are ordinary components with their own weights. How a style profile is turned into weights is described in Section 10.
 
