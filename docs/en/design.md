@@ -67,7 +67,7 @@ The key boundary in the system is the Position API. Code above it never deals wi
 1. **One-way dependencies.** Each layer accesses only the public interface of the layers below it. Cyclic dependencies between crates are impossible: Cargo does not allow them.
 2. **Layer boundaries coincide with crate boundaries.** Layers 0–2 are combined in the `beast-core` crate, and the bitboards inside it have `pub(crate)` visibility. Other crates simply cannot import them ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
 3. **A set of squares as a domain concept.** Evaluation and search work with the opaque `SquareSet` type, which supports set operations, iteration, and domain-specific shifts (for example, "one rank forward for a given color"). Its internal representation is hidden, so switching to a different board representation will not require changes in the upper layers ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
-4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations.
+4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations ([ADR 0003](decisions/0003-static-dispatch-search-knows-only-traits.md)).
 5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever.
 6. **State is passed explicitly.** The transposition table and the history and killer tables belong to the search context; there are no global variables. The only exception is the immutable attack tables and Zobrist keys generated at build time.
 7. **Reproducibility.** Search is single-threaded, supports node limits, and uses no randomness without a fixed seed. In node-limited mode with cleared search tables, the engine selects the same move and visits the same number of nodes for identical inputs.
@@ -388,7 +388,7 @@ impl SearchPolicy for ClassicalPolicy {}
 
 The default implementations correspond to the classical engine, so `ClassicalPolicy` contains no code at all. Computing `MoveFacts` costs almost nothing: the search computes `is_capture`, `gives_check`, and SEE anyway, and `hits_king_zone` is the intersection of the piece's attacks from the destination square with the enemy king zone, that is, a few `SquareSet` operations.
 
-**How we guarantee that search knows only the trait.** `ClassicalEval` in `beast-eval` is available only when the `classical` feature is enabled (it is on by default). `beast-search` depends on `beast-eval` with `default-features = false`, and CI additionally runs `cargo check -p beast-search`. If the search code ever references `ClassicalEval`, this check fails.
+**Search knows only the trait.** `beast-search` depends on `beast-eval` without the `classical` feature, so it sees only the `Evaluator` trait ([ADR 0003](decisions/0003-static-dispatch-search-knows-only-traits.md)).
 
 ## 10. Layer 5 — Strategy: Style and Aggression (beast-style)
 
