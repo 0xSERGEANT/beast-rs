@@ -65,7 +65,7 @@ Functionality is divided into three tiers: MVP, minimal heuristic set, and nice 
 The key boundary in the system is the Position API. Code above it never deals with the `Bitboard` type, raw `u64` values, or attack tables. The compiler enforces this boundary through Rust's visibility rules and the split into crates, so it does not depend on developer discipline.
 
 1. **One-way dependencies.** Each layer accesses only the public interface of the layers below it. Cyclic dependencies between crates are impossible: Cargo does not allow them.
-2. **Layer boundaries coincide with crate boundaries.** Layers 0–2 are combined in the `beast-core` crate, and the bitboards inside it have `pub(crate)` visibility. Other crates simply cannot import them.
+2. **Layer boundaries coincide with crate boundaries.** Layers 0–2 are combined in the `beast-core` crate, and the bitboards inside it have `pub(crate)` visibility. Other crates simply cannot import them ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
 3. **A set of squares as a domain concept.** Evaluation and search work with the opaque `SquareSet` type, which supports set operations, iteration, and domain-specific shifts (for example, "one rank forward for a given color"). Its internal representation is hidden, so switching to a different board representation will not require changes in the upper layers.
 4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations.
 5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever.
@@ -73,7 +73,7 @@ The key boundary in the system is the Position API. Code above it never deals wi
 7. **Reproducibility.** Search is single-threaded, supports node limits, and uses no randomness without a fixed seed. In node-limited mode with cleared search tables, the engine selects the same move and visits the same number of nodes for identical inputs.
 8. **Invariant checking.** Critical conditions (consistency of the board representations, Zobrist correctness) are checked with `debug_assert!`, and the same conditions are expressed as proptest properties in the tests.
 
-**Architecture test.** CI runs `cargo xtask arch`, which reads `cargo metadata` and compares the actual dependency graph between crates with the allowed one. Any dependency that bypasses the layering fails the build.
+**Architecture test.** CI checks the dependency graph between crates with `cargo xtask arch` ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
 
 ## 4. Layer Overview
 
