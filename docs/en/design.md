@@ -56,7 +56,7 @@ Functionality is divided into three tiers: MVP, minimal heuristic set, and nice 
 **Out of Scope**
 
 - NNUE and other neural network evaluations (the style must be defined by explicit, measurable parameters).
-- Multi-threaded search (it breaks the determinism required by tests and experiments).
+- Multi-threaded search (it breaks the determinism required by tests and experiments; [ADR 0010](decisions/0010-single-threaded-deterministic-search.md)).
 - Games against humans as evidence (a statistically significant number of games cannot be collected).
 - Chess960 and other chess variants.
 
@@ -70,7 +70,7 @@ The key boundary in the system is the Position API. Code above it never deals wi
 4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations ([ADR 0003](decisions/0003-static-dispatch-search-knows-only-traits.md)).
 5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever ([ADR 0009](decisions/0009-style-as-data.md)).
 6. **State is passed explicitly.** The transposition table and the history and killer tables belong to the search context; there are no global variables. The only exception is the immutable attack tables and Zobrist keys generated at build time.
-7. **Reproducibility.** Search is single-threaded, supports node limits, and uses no randomness without a fixed seed. In node-limited mode with cleared search tables, the engine selects the same move and visits the same number of nodes for identical inputs.
+7. **Reproducibility.** Search is single-threaded, supports node limits, and uses no randomness without a fixed seed. In node-limited mode with cleared search tables, the engine selects the same move and visits the same number of nodes for identical inputs ([ADR 0010](decisions/0010-single-threaded-deterministic-search.md)).
 8. **Invariant checking.** Critical conditions (consistency of the board representations, Zobrist correctness) are checked with `debug_assert!`, and the same conditions are expressed as proptest properties in the tests.
 
 **Architecture test.** CI checks the dependency graph between crates with `cargo xtask arch` ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
