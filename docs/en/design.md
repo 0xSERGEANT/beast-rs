@@ -66,7 +66,7 @@ The key boundary in the system is the Position API. Code above it never deals wi
 
 1. **One-way dependencies.** Each layer accesses only the public interface of the layers below it. Cyclic dependencies between crates are impossible: Cargo does not allow them.
 2. **Layer boundaries coincide with crate boundaries.** Layers 0–2 are combined in the `beast-core` crate, and the bitboards inside it have `pub(crate)` visibility. Other crates simply cannot import them ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
-3. **A set of squares as a domain concept.** Evaluation and search work with the opaque `SquareSet` type, which supports set operations, iteration, and domain-specific shifts (for example, "one rank forward for a given color"). Its internal representation is hidden, so switching to a different board representation will not require changes in the upper layers.
+3. **A set of squares as a domain concept.** Evaluation and search work with the opaque `SquareSet` type, which supports set operations, iteration, and domain-specific shifts (for example, "one rank forward for a given color"). Its internal representation is hidden, so switching to a different board representation will not require changes in the upper layers ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
 4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations.
 5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever.
 6. **State is passed explicitly.** The transposition table and the history and killer tables belong to the search context; there are no global variables. The only exception is the immutable attack tables and Zobrist keys generated at build time.
@@ -163,7 +163,7 @@ This layer describes chess concepts and knows nothing about how the board is sto
 | `TaperedScore` | pair of middlegame and endgame values | two `i32` | `+`, `*`, `taper(phase)` |
 | `Depth`, `Ply` | search depth and distance from the root | `i32` / `u16` | arithmetic without mixing units |
 
-**Why `SquareSet` lives in layer 0.** This type preserves the speed of bitboards without exposing them. To evaluation and search, `SquareSet` is an ordinary set of squares with domain operations. It can be created from a raw `u64` only through a `pub(crate)` constructor, that is, only within `beast-core`.
+**`SquareSet` in layer 0.** `SquareSet` preserves the speed of bitboards without exposing them ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
 
 ```
 // beast_core::types
@@ -260,13 +260,14 @@ impl Position {
 
 **Decisions**
 
+- The Zobrist key is exposed as an opaque `u64` ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
+
 | Question | Chosen option | Alternatives considered and why they were rejected |
 | --- | --- | --- |
 | Undoing a move | `make_move` / `unmake_move` with an internal `StateInfo` stack | An exposed `Undo` structure would make it possible to undo the wrong move by mistake. Copy-make is simpler but costs about 200 bytes per node. |
 | Move legality | the generator returns only legal moves, using pin masks and check-evasion masks | Pseudo-legal generation is faster but shifts the legality check to the search and weakens the API's guarantees. |
 | Generation by category | separate `generate::<Captures>`, `<Quiets>`, `<Evasions>` | A single generator would force sorting the entire list even when a cutoff occurs on the very first move. |
 | SEE | implemented in layer 2 as `see_ge` | SEE requires x-ray attacks and therefore bitboards. It cannot be moved out of `beast-core` without breaking encapsulation. |
-| Zobrist key | exposed as an opaque `u64` | The key is needed by the TT and by repetition detection, but its internal structure stays hidden. |
 
 **Position invariants** (enforced by tests and `debug_assert!`):
 
