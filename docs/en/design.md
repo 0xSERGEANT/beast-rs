@@ -263,10 +263,7 @@ impl Position {
 - The Zobrist key is exposed as an opaque `u64` ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
 - Moves are undone with `make_move` / `unmake_move` and an internal `StateInfo` stack ([ADR 0005](decisions/0005-make-unmake-with-state-stack.md)).
 - The generator returns only legal moves, split by category: `generate::<Captures>`, `<Quiets>`, `<Evasions>` ([ADR 0006](decisions/0006-legal-move-generation-by-category.md)).
-
-| Question | Chosen option | Alternatives considered and why they were rejected |
-| --- | --- | --- |
-| SEE | implemented in layer 2 as `see_ge` | SEE requires x-ray attacks and therefore bitboards. It cannot be moved out of `beast-core` without breaking encapsulation. |
+- SEE is implemented in layer 2 as `see_ge` ([ADR 0007](decisions/0007-see-in-beast-core.md)).
 
 **Position invariants** (enforced by tests and `debug_assert!`):
 

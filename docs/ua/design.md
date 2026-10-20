@@ -263,10 +263,7 @@ impl Position {
 - Ключ Zobrist доступний як непрозоре `u64` ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
 - Хід скасовується через `make_move` / `unmake_move` із внутрішнім стеком `StateInfo` ([ADR 0005](decisions/0005-make-unmake-with-state-stack.md)).
 - Генератор повертає лише легальні ходи, окремо за категоріями: `generate::<Captures>`, `<Quiets>`, `<Evasions>` ([ADR 0006](decisions/0006-legal-move-generation-by-category.md)).
-
-| Питання | Обраний варіант | Що розглядалося і чому відхилено |
-| --- | --- | --- |
-| SEE | реалізовано в другому шарі як `see_ge` | Для SEE потрібні x-ray атаки, а отже бітборди. Винести її за межі `beast-core` без порушення інкапсуляції неможливо. |
+- SEE реалізовано в другому шарі як `see_ge` ([ADR 0007](decisions/0007-see-in-beast-core.md)).
 
 **Інваріанти позиції** (контролюються тестами та `debug_assert!`):
 
