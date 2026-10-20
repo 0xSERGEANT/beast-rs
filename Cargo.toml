@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0.104"
 cargo_metadata = "0.23.1"
+pulldown-cmark = { version = "0.13.4", default-features = false }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

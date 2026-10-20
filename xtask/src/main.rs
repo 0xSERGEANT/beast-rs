@@ -2,6 +2,7 @@
 //! `.cargo/config.toml`.
 
 mod arch;
+mod docs;
 mod verify;
 
 use std::path::{Path, PathBuf};
@@ -13,8 +14,9 @@ const USAGE: &str = "\
 Usage: cargo xtask <command>
 
 Commands:
-  arch    check the crate dependency graph against ARCHITECTURE.md
-  verify  run every check: fmt, clippy, test, arch";
+  arch    check workspace crates, their dependencies and types against ARCHITECTURE.md
+  docs    check that docs/ua and docs/en mirror each other and links resolve
+  verify  run every check: fmt, clippy, test, arch, docs";
 
 fn main() -> ExitCode {
     match run() {
@@ -34,6 +36,7 @@ fn run() -> Result<()> {
     }
     match command.as_deref() {
         Some("arch") => arch::run(&workspace_root()?),
+        Some("docs") => docs::run(&workspace_root()?),
         Some("verify") => verify::run(&workspace_root()?),
         Some("help" | "-h" | "--help") => {
             println!("{USAGE}");
