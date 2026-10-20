@@ -68,7 +68,7 @@ The key boundary in the system is the Position API. Code above it never deals wi
 2. **Layer boundaries coincide with crate boundaries.** Layers 0–2 are combined in the `beast-core` crate, and the bitboards inside it have `pub(crate)` visibility. Other crates simply cannot import them ([ADR 0001](decisions/0001-layer-boundaries-are-crate-boundaries.md)).
 3. **A set of squares as a domain concept.** Evaluation and search work with the opaque `SquareSet` type, which supports set operations, iteration, and domain-specific shifts (for example, "one rank forward for a given color"). Its internal representation is hidden, so switching to a different board representation will not require changes in the upper layers ([ADR 0002](decisions/0002-square-set-and-opaque-zobrist-key.md)).
 4. **Extensibility through traits with static dispatch.** Search is generic: `Searcher<E: Evaluator, P: SearchPolicy>`. Monomorphization eliminates the overhead, and tests can substitute their own implementations ([ADR 0003](decisions/0003-static-dispatch-search-knows-only-traits.md)).
-5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever.
+5. **Style is described by data.** Aggressiveness is defined by the `StyleProfile` structure rather than by separate code branches. The neutral profile must reproduce the classical engine's search with no differences whatsoever ([ADR 0009](decisions/0009-style-as-data.md)).
 6. **State is passed explicitly.** The transposition table and the history and killer tables belong to the search context; there are no global variables. The only exception is the immutable attack tables and Zobrist keys generated at build time.
 7. **Reproducibility.** Search is single-threaded, supports node limits, and uses no randomness without a fixed seed. In node-limited mode with cleared search tables, the engine selects the same move and visits the same number of nodes for identical inputs.
 8. **Invariant checking.** Critical conditions (consistency of the board representations, Zobrist correctness) are checked with `debug_assert!`, and the same conditions are expressed as proptest properties in the tests.
@@ -320,7 +320,7 @@ pub struct EvalTrace { /* (Term, Color, TaperedScore) for each term */ }
 
 **Computed from scratch.** The evaluation is recomputed in full every time, with no incremental updates ([ADR 0008](decisions/0008-evaluation-from-scratch.md)).
 
-**Evaluation is style-neutral.** The initiative terms are no different from the rest: they are ordinary components with their own weights. How a style profile is turned into weights is described in Section 10.
+**Evaluation is style-neutral.** The initiative terms are no different from the rest: they are ordinary components with their own weights. How a style profile is turned into weights is described in Section 10 ([ADR 0009](decisions/0009-style-as-data.md)).
 
 ## 9. Layer 4 — Search (beast-search)
 
