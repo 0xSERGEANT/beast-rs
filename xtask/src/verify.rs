@@ -22,6 +22,8 @@ pub fn run(root: &Path) -> Result<()> {
         ],
     )?;
     cargo(root, &["test", "--workspace", "--all-features", "--locked"])?;
+    println!("==> xtask arch");
+    crate::arch::run(root)?;
     println!("verify: all checks passed");
     Ok(())
 }

@@ -11,13 +11,11 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1.0.104"
+cargo_metadata = "0.23.1"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
-# `#[allow]` is forbidden: suppressions use `#[expect(..., reason = "...")]`,
-# which also fails once the suppressed lint no longer fires.
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
-# Every `unsafe` block needs a `// SAFETY:` comment.
 undocumented_unsafe_blocks = "deny"

@@ -7,17 +7,18 @@ beast-rs is a UCI chess engine written in Rust with an adjustable playing style.
 Requires [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml` is installed
 automatically on the first `cargo` command.
 
-```bash
-cargo xtask verify
-```
+| Command | What it does |
+| --- | --- |
+| `cargo xtask verify` | every project check: formatting, clippy with warnings denied, tests, `arch` |
+| `cargo xtask arch` | compares workspace crates, their dependencies and types with [ARCHITECTURE.md](ARCHITECTURE.md) |
 
-runs every project check: formatting, clippy with warnings denied, and tests. CI
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same command on every push to
-`main` and on every pull request.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `cargo xtask verify` on every push
+to `main` and on every pull request.
 
 ## Documentation
 
 - [Design doc](docs/en/design.md) (Ukrainian original: [docs/ua/design.md](docs/ua/design.md))
+- [Architecture](ARCHITECTURE.md): crates, allowed dependencies, where to find things
 
 ## License
 

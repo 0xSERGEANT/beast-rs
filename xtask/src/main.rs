@@ -1,6 +1,7 @@
 //! Project automation, invoked as `cargo xtask <command>` through the alias in
 //! `.cargo/config.toml`.
 
+mod arch;
 mod verify;
 
 use std::path::{Path, PathBuf};
@@ -12,7 +13,8 @@ const USAGE: &str = "\
 Usage: cargo xtask <command>
 
 Commands:
-  verify  run every check: fmt, clippy, test";
+  arch    check the crate dependency graph against ARCHITECTURE.md
+  verify  run every check: fmt, clippy, test, arch";
 
 fn main() -> ExitCode {
     match run() {
@@ -31,6 +33,7 @@ fn run() -> Result<()> {
         bail!("unexpected argument `{extra}`\n\n{USAGE}");
     }
     match command.as_deref() {
+        Some("arch") => arch::run(&workspace_root()?),
         Some("verify") => verify::run(&workspace_root()?),
         Some("help" | "-h" | "--help") => {
             println!("{USAGE}");
