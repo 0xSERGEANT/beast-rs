@@ -22,6 +22,7 @@ pub fn run(root: &Path) -> Result<()> {
         ],
     )?;
     cargo(root, &["test", "--workspace", "--all-features", "--locked"])?;
+    rustdoc(root)?;
     println!("==> xtask arch");
     crate::arch::run(root)?;
     println!("==> xtask docs");
@@ -30,15 +31,40 @@ pub fn run(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Runs `cargo` with `args` in `root`. Uses the cargo binary that started
-/// xtask, so every step runs on the toolchain pinned in `rust-toolchain.toml`.
+/// Builds the documentation of every crate, private items included, with rustdoc warnings such
+/// as broken intra-doc links turned into errors.
+fn rustdoc(root: &Path) -> Result<()> {
+    let args = [
+        "doc",
+        "--workspace",
+        "--no-deps",
+        "--document-private-items",
+        "--locked",
+    ];
+    run_cargo(root, &args, Some(("RUSTDOCFLAGS", "-D warnings")))
+}
+
+/// Runs `cargo` with `args` in `root`.
 fn cargo(root: &Path, args: &[&str]) -> Result<()> {
+    run_cargo(root, args, None)
+}
+
+/// Runs `cargo` with `args` in `root`, optionally with one extra environment variable. Uses the
+/// cargo binary that started xtask, so every step runs on the toolchain pinned in
+/// `rust-toolchain.toml`.
+fn run_cargo(root: &Path, args: &[&str], env: Option<(&str, &str)>) -> Result<()> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
-    let shown = format!("cargo {}", args.join(" "));
+    let shown = match env {
+        Some((name, value)) => format!("{name}=\"{value}\" cargo {}", args.join(" ")),
+        None => format!("cargo {}", args.join(" ")),
+    };
     println!("==> {shown}");
-    let status = Command::new(cargo)
-        .args(args)
-        .current_dir(root)
+    let mut command = Command::new(cargo);
+    command.args(args).current_dir(root);
+    if let Some((name, value)) = env {
+        command.env(name, value);
+    }
+    let status = command
         .status()
         .with_context(|| format!("failed to start `{shown}`"))?;
     if !status.success() {

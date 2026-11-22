@@ -16,7 +16,7 @@ Usage: cargo xtask <command>
 Commands:
   arch    check workspace crates, their dependencies and types against ARCHITECTURE.md
   docs    check that docs/ua and docs/en mirror each other and links resolve
-  verify  run every check: fmt, clippy, test, arch, docs";
+  verify  run every check: fmt, clippy, test, rustdoc, arch, docs";
 
 fn main() -> ExitCode {
     match run() {
