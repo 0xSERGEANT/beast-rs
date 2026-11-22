@@ -527,4 +527,4 @@ Layer boundaries are also natural testing points: everything above a boundary is
 
 ## 14. Changes after approval
 
-None yet.
+- `Ply` is limited to `0..=255`, so every `Score` fits in an `i16` ([ADR 0013](decisions/0013-ply-bound-and-score-representation.md)).

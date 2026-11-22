@@ -527,4 +527,4 @@ pub enum TimePolicy { FixedPerMove(Duration), Nodes(u64), Depth(Depth) }
 
 ## 14. Зміни після схвалення
 
-Поки немає.
+- `Ply` обмежено значеннями `0..=255`, тож будь-який `Score` уміщується в `i16` ([ADR 0013](decisions/0013-ply-bound-and-score-representation.md)).
