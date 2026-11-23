@@ -41,6 +41,11 @@ impl CastlingRights {
         self.0 &= !Self::bit(color, side);
     }
 
+    /// The rights as four bits, `0..16`: the index of their Zobrist key.
+    pub(crate) const fn bits(self) -> u8 {
+        self.0
+    }
+
     /// The bit of one right: White O-O, White O-O-O, Black O-O, Black O-O-O from bit 0 up.
     const fn bit(color: Color, side: Side) -> u8 {
         1 << (color as u8 * 2 + side as u8)

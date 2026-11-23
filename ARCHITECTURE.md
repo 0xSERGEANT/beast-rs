@@ -46,3 +46,37 @@ Invariants:
   `Rank`, `MoveKind`, `Side`), so `value as usize` indexes per-value arrays.
 - Constructors, accessors and `SquareSet` operations are `const fn`; only trait impls (operators,
   `Display`, iterators) and `String`-returning methods are not.
+
+## Layer 1: board representation
+
+Bitboards never leave `beast-core`. Every layer 1 module is `pub(crate)`, and the only public
+form of a bit mask is the opaque `SquareSet`
+([ADR 0002](docs/en/decisions/0002-square-set-and-opaque-zobrist-key.md)). Code above the
+Position API sees no `Bitboard`, raw `u64` masks or attack tables.
+
+| File in `crates/beast-core/` | What it holds |
+| --- | --- |
+| `src/bitboard.rs` | `Bitboard(u64)`: set operators, shifts, `pop_lsb`, file, rank and diagonal masks |
+| `src/attacks.rs` | knight, king and pawn attack tables; bishop and rook attacks through magic bitboards ([ADR 0004](docs/en/decisions/0004-magic-bitboards-over-pext.md)) |
+| `src/attacks/reference.rs` | the same attack sets by trying every jump and walking every ray with `Square::offset`; only in tests and behind the `reference` feature |
+| `src/zobrist.rs` | Zobrist keys for pieces on squares, castling rights, the en passant file and the side to move |
+| `src/board_state.rs` | `BoardState`: bitboards `by_kind[6]` and `by_color[2]` plus the mailbox `[Option<Piece>; 64]` |
+| `src/generator.rs` | table generation: magic search, attack sets, Zobrist keys, all from one fixed seed |
+| `build.rs` | includes `src/generator.rs` and writes `attacks.rs` and `zobrist.rs` into `OUT_DIR` |
+
+The generated tables are not in the repository; `attacks.rs` and `zobrist.rs` include them from
+`OUT_DIR`. The tests include `src/generator.rs` as an ordinary module, check the generation itself,
+and compare the included tables with a fresh generation.
+
+`attacks::reference` shares no code with the generator, so it checks the tables independently: the
+`attacks` tests compare the leaper tables with it on every square and the magic lookups on the empty
+board, the full board and random occupancies from proptest with a fixed seed. The `reference`
+feature of `beast-core` compiles the module outside tests as well.
+
+Invariants:
+
+- `BoardState` keeps the bitboards and the mailbox in agreement; `BoardState::is_consistent`
+  checks it, and putting a piece on an occupied square fails a `debug_assert!`.
+- The same seed gives the same magics, attack tables and keys on every build.
+- Until the Position API uses layer 1, its modules carry `#[expect(dead_code)]` outside tests
+  (`src/lib.rs`).

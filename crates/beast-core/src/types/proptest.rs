@@ -1,4 +1,4 @@
-//! The proptest configuration shared by the property tests of layer 0: the random generator starts
+//! The proptest configuration shared by the property tests of `beast-core`: the random generator starts
 //! from a fixed seed, so every run explores the same cases and a failure reproduces exactly.
 
 use proptest::test_runner::{Config, RngSeed};
