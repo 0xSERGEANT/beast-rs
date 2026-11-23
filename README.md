@@ -12,9 +12,10 @@ automatically on the first `cargo` command.
 | `cargo xtask verify` | every project check: formatting, clippy with warnings denied, tests, rustdoc with warnings denied, `arch`, `docs` |
 | `cargo xtask arch` | compares workspace crates, their dependencies and types with [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `cargo xtask docs` | checks that `docs/ua/` and `docs/en/` mirror each other (same files; same headings per level, tables and code blocks) and that relative links in Markdown files resolve |
+| `cargo xtask perft-deep` | runs the depth 6 perft tests of `beast-core` in release mode; they are too slow for the debug build of the ordinary test run, which skips them |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `cargo xtask verify` on every push
-to `main` and on every pull request.
+to `main` and on every pull request, and `cargo xtask perft-deep` as a separate job.
 
 Git hooks in [`.githooks/`](.githooks) run the same checks locally: `pre-commit` runs
 `cargo fmt --all --check`, `pre-push` runs `cargo xtask verify`. Enable them once per clone:

@@ -59,6 +59,11 @@ impl BoardState {
         self.by_kind[kind as usize] & self.by_color[color as usize]
     }
 
+    /// The squares of the pieces of `kind` of both colors.
+    pub(crate) const fn of_kind(&self, kind: PieceKind) -> Bitboard {
+        self.by_kind[kind as usize]
+    }
+
     /// The squares of every piece of `color`.
     pub(crate) const fn occupied_by(&self, color: Color) -> Bitboard {
         self.by_color[color as usize]

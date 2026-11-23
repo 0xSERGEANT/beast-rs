@@ -27,7 +27,7 @@ pub enum PieceKind {
 
 impl PieceKind {
     /// Every kind, indexed by its discriminant.
-    const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Pawn,
         Self::Knight,
         Self::Bishop,

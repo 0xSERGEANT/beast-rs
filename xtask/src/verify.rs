@@ -45,7 +45,7 @@ fn rustdoc(root: &Path) -> Result<()> {
 }
 
 /// Runs `cargo` with `args` in `root`.
-fn cargo(root: &Path, args: &[&str]) -> Result<()> {
+pub(crate) fn cargo(root: &Path, args: &[&str]) -> Result<()> {
     run_cargo(root, args, None)
 }
 

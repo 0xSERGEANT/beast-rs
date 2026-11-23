@@ -3,6 +3,7 @@
 
 mod arch;
 mod docs;
+mod perft_deep;
 mod verify;
 
 use std::path::{Path, PathBuf};
@@ -14,9 +15,10 @@ const USAGE: &str = "\
 Usage: cargo xtask <command>
 
 Commands:
-  arch    check workspace crates, their dependencies and types against ARCHITECTURE.md
-  docs    check that docs/ua and docs/en mirror each other and links resolve
-  verify  run every check: fmt, clippy, test, rustdoc, arch, docs";
+  arch        check workspace crates, their dependencies and types against ARCHITECTURE.md
+  docs        check that docs/ua and docs/en mirror each other and links resolve
+  perft-deep  run the depth 6 perft tests of beast-core in release mode
+  verify      run every check: fmt, clippy, test, rustdoc, arch, docs";
 
 fn main() -> ExitCode {
     match run() {
@@ -37,6 +39,7 @@ fn run() -> Result<()> {
     match command.as_deref() {
         Some("arch") => arch::run(&workspace_root()?),
         Some("docs") => docs::run(&workspace_root()?),
+        Some("perft-deep") => perft_deep::run(&workspace_root()?),
         Some("verify") => verify::run(&workspace_root()?),
         Some("help" | "-h" | "--help") => {
             println!("{USAGE}");
