@@ -6,6 +6,10 @@
 //! behind the `reference` feature, and the tests compare both implementations.
 
 #[cfg(any(test, feature = "reference"))]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "outside tests nothing calls the reference yet")
+)]
 pub(crate) mod reference;
 
 use crate::bitboard::Bitboard;

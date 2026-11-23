@@ -56,7 +56,7 @@ Position API sees no `Bitboard`, raw `u64` masks or attack tables.
 
 | File in `crates/beast-core/` | What it holds |
 | --- | --- |
-| `src/bitboard.rs` | `Bitboard(u64)`: set operators, shifts, `pop_lsb`, file, rank and diagonal masks |
+| `src/bitboard.rs` | `Bitboard(u64)`: set operators, shifts, `pop_lsb`, file, rank, diagonal and dark-square masks, `line` and `between` for two squares |
 | `src/attacks.rs` | knight, king and pawn attack tables; bishop and rook attacks through magic bitboards ([ADR 0004](docs/en/decisions/0004-magic-bitboards-over-pext.md)) |
 | `src/attacks/reference.rs` | the same attack sets by trying every jump and walking every ray with `Square::offset`; only in tests and behind the `reference` feature |
 | `src/zobrist.rs` | Zobrist keys for pieces on squares, castling rights, the en passant file and the side to move |
@@ -78,5 +78,37 @@ Invariants:
 - `BoardState` keeps the bitboards and the mailbox in agreement; `BoardState::is_consistent`
   checks it, and putting a piece on an occupied square fails a `debug_assert!`.
 - The same seed gives the same magics, attack tables and keys on every build.
-- Until the Position API uses layer 1, its modules carry `#[expect(dead_code)]` outside tests
-  (`src/lib.rs`).
+- Items that only a later part of the engine will use carry `#[expect(dead_code)]` outside tests
+  with the reason: the `Bitboard` shifts until pawn move generation, `attacks::reference` while
+  only tests call it.
+
+## Layer 2: Position API
+
+`beast_core::position::Position` is the only boundary between the chess rules and the layers
+above. Everything they learn about a position comes through its methods, in layer 0 types:
+`Square`, `Piece`, `SquareSet`, `CastlingRights`, `Phase`, and the key as an opaque `u64`. The
+fields of `Position` are private, so nothing above `beast-core` reaches `BoardState`, bitboards or
+attack tables.
+
+| File in `crates/beast-core/src/` | What it holds |
+| --- | --- |
+| `position.rs` | `Position` and `StateInfo`; board and attack queries, pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
+| `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
+| `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
+
+`make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
+clock, checkers, the move and the captured piece) on `history`, and `unmake_move` pops it, so it
+takes no arguments and can only take back the last move. The key is updated incrementally. The
+en passant square is kept only when a capture on it is legal
+([ADR 0015](docs/en/decisions/0015-en-passant-square-only-when-capture-is-legal.md)), and
+`is_repetition` counts one repetition inside the search tree and two before its root
+([ADR 0016](docs/en/decisions/0016-repetition-once-in-tree-twice-before-root.md)).
+
+Invariants (section 7 of the design doc), checked with `debug_assert!` after every change and by
+tests:
+
+- `make_move(m)` followed by `unmake_move()` restores the position bit for bit, key included.
+- The incrementally updated key equals the key computed from scratch.
+- The bitboards and the mailbox describe the same placement, and each side has one king.
+- The side that is not to move is never in check; `from_fen` rejects such positions.
+- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history.

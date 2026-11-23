@@ -9,6 +9,10 @@ use crate::types::{File, Rank, Square, SquareSet};
 /// The a-file.
 const FILE_A: u64 = 0x0101_0101_0101_0101;
 /// The h-file.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "pawn move generation is the first user")
+)]
 const FILE_H: u64 = FILE_A << 7;
 /// Rank 1.
 const RANK_1: u64 = 0xff;
@@ -27,6 +31,9 @@ pub(crate) struct Bitboard(pub(crate) u64);
 impl Bitboard {
     /// No squares.
     pub(crate) const EMPTY: Self = Self(0);
+
+    /// The 32 dark squares, a1 among them.
+    pub(crate) const DARK_SQUARES: Self = Self(0xaa55_aa55_aa55_aa55);
 
     /// The single square `sq`.
     pub(crate) const fn from_square(sq: Square) -> Self {
@@ -53,6 +60,42 @@ impl Bitboard {
     pub(crate) const fn anti_diagonal(sq: Square) -> Self {
         let offset = sq.rank().index() as i32 + sq.file().index() as i32 - 7;
         Self::shift_ranks(MAIN_ANTI_DIAGONAL, offset)
+    }
+
+    /// The whole line through `a` and `b`: their file, rank, diagonal or anti-diagonal, edge to
+    /// edge; empty when the squares are equal or not aligned.
+    pub(crate) const fn line(a: Square, b: Square) -> Self {
+        let (fa, ra) = (a.file().index(), a.rank().index());
+        let (fb, rb) = (b.file().index(), b.rank().index());
+        if a.index() == b.index() {
+            Self::EMPTY
+        } else if fa == fb {
+            Self::file(a.file())
+        } else if ra == rb {
+            Self::rank(a.rank())
+        } else if ra.wrapping_sub(fa) == rb.wrapping_sub(fb) {
+            Self::diagonal(a)
+        } else if ra + fa == rb + fb {
+            Self::anti_diagonal(a)
+        } else {
+            Self::EMPTY
+        }
+    }
+
+    /// The squares strictly between `a` and `b` on their common line; empty when the squares are
+    /// adjacent, equal or not aligned.
+    pub(crate) const fn between(a: Square, b: Square) -> Self {
+        let (low, high) = if a.index() < b.index() {
+            (a.index(), b.index())
+        } else {
+            (b.index(), a.index())
+        };
+        if low == high {
+            return Self::EMPTY;
+        }
+        // Bits low + 1 ..= high - 1: below `high`, and not at or below `low`.
+        let range = ((1 << high) - 1) & !((1 << low << 1) - 1);
+        Self(Self::line(a, b).0 & range)
     }
 
     /// `mask` moved `ranks` ranks up (down when negative); squares that leave the board drop off.
@@ -94,21 +137,37 @@ impl Bitboard {
     }
 
     /// Every square one rank up; rank 8 drops off.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "pawn move generation is the first user")
+    )]
     pub(crate) const fn north(self) -> Self {
         Self(self.0 << 8)
     }
 
     /// Every square one rank down; rank 1 drops off.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "pawn move generation is the first user")
+    )]
     pub(crate) const fn south(self) -> Self {
         Self(self.0 >> 8)
     }
 
     /// Every square one file right; the h-file drops off instead of wrapping to the a-file.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "pawn move generation is the first user")
+    )]
     pub(crate) const fn east(self) -> Self {
         Self((self.0 << 1) & !FILE_A)
     }
 
     /// Every square one file left; the a-file drops off instead of wrapping to the h-file.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "pawn move generation is the first user")
+    )]
     pub(crate) const fn west(self) -> Self {
         Self((self.0 >> 1) & !FILE_H)
     }
@@ -217,6 +276,49 @@ mod tests {
                     file_diff == -rank_diff
                 );
             }
+        }
+    }
+
+    /// `line` and `between` agree with walking from one square toward the other with
+    /// `Square::offset`, for every pair of squares.
+    #[test]
+    fn line_and_between_follow_the_walk() {
+        for a in squares() {
+            for b in squares() {
+                let df = i8::try_from(i32::from(b.file().index()) - i32::from(a.file().index()))
+                    .unwrap_or_default();
+                let dr = i8::try_from(i32::from(b.rank().index()) - i32::from(a.rank().index()))
+                    .unwrap_or_default();
+                let aligned = a != b && (df == 0 || dr == 0 || df.abs() == dr.abs());
+                let (mut between, mut line) = (Bitboard::EMPTY, Bitboard::EMPTY);
+                if aligned {
+                    let step = (df.signum(), dr.signum());
+                    let mut walk = a.offset(step.0, step.1);
+                    while let Some(sq) = walk.filter(|&sq| sq != b) {
+                        between |= Bitboard::from_square(sq);
+                        walk = sq.offset(step.0, step.1);
+                    }
+                    line = Bitboard::from_square(a);
+                    for (sf, sr) in [step, (-step.0, -step.1)] {
+                        let mut walk = a.offset(sf, sr);
+                        while let Some(sq) = walk {
+                            line |= Bitboard::from_square(sq);
+                            walk = sq.offset(sf, sr);
+                        }
+                    }
+                }
+                assert_eq!(Bitboard::between(a, b), between, "between {a} and {b}");
+                assert_eq!(Bitboard::line(a, b), line, "line through {a} and {b}");
+            }
+        }
+    }
+
+    /// The dark squares are those whose file and rank indices add up to an even number.
+    #[test]
+    fn dark_squares() {
+        for sq in squares() {
+            let even = (sq.file().index() + sq.rank().index()).is_multiple_of(2);
+            assert_eq!(Bitboard::DARK_SQUARES.contains(sq), even, "{sq}");
         }
     }
 

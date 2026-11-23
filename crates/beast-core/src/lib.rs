@@ -5,42 +5,18 @@
 //!
 //! Layer 1, the board representation, is private to the crate: `bitboard`, `attacks`, `zobrist`
 //! and `board_state` are `pub(crate)`, so bitboards never leave `beast-core`.
+//!
+//! [`position`] is layer 2: [`position::Position`] is the only public access to the chess rules,
+//! and it answers in layer 0 types.
 
 #![warn(clippy::missing_docs_in_private_items)]
 
+pub mod position;
 pub mod types;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the Position API (layer 2) is the first user of layer 1"
-    )
-)]
 pub(crate) mod attacks;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the Position API (layer 2) is the first user of layer 1"
-    )
-)]
 pub(crate) mod bitboard;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the Position API (layer 2) is the first user of layer 1"
-    )
-)]
 pub(crate) mod board_state;
 #[cfg(test)]
 mod generator;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the Position API (layer 2) is the first user of layer 1"
-    )
-)]
 pub(crate) mod zobrist;

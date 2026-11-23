@@ -30,7 +30,7 @@ pub enum File {
 
 impl File {
     /// Every file, indexed by its discriminant.
-    const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::A,
         Self::B,
         Self::C,
@@ -91,7 +91,7 @@ pub enum Rank {
 
 impl Rank {
     /// Every rank, indexed by its discriminant.
-    const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::R1,
         Self::R2,
         Self::R3,
