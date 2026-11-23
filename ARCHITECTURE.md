@@ -128,3 +128,9 @@ tests:
 Besides the unit tests of each file, a proptest in `position/movegen.rs` plays random games from
 fixed positions with a fixed seed and checks every invariant above in each position, together
 with the categories and `gives_check`.
+
+`crates/beast-core/tests/perft.rs` counts the leaves of the legal move tree through the public
+API and compares them with the Chess Programming Wiki values for the starting position, Kiwipete
+and positions 3 to 6: depths 1 to 5 in every test run, and the same positions mirrored at depth 4.
+The depth 6 tests are `#[ignore]`d with a reason and run in release with `cargo xtask perft-deep`,
+a separate CI job; position 5 has no reference value at depth 6.
