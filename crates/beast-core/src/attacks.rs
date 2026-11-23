@@ -1,6 +1,12 @@
 //! Attack sets: knight, king and pawn attacks from lookup tables, bishop and rook attacks through
 //! magic bitboards (ADR 0004). The tables come from `build.rs`, which writes them into `OUT_DIR`
 //! with the generator in `generator.rs`; this module includes them and looks them up.
+//!
+//! The submodule `reference` computes the same sets by walking rays; it exists only in tests and
+//! behind the `reference` feature, and the tests compare both implementations.
+
+#[cfg(any(test, feature = "reference"))]
+pub(crate) mod reference;
 
 use crate::bitboard::Bitboard;
 use crate::types::{Color, Square};
@@ -65,11 +71,54 @@ fn slider_attacks(magics: &[Magic; 64], sq: Square, occupied: Bitboard) -> Bitbo
 
 #[cfg(test)]
 mod tests {
-    //! Attack sets on hand-picked squares, and the included tables against a fresh generation.
+    //! Attack sets on hand-picked squares, the included tables against a fresh generation, and the
+    //! table lookups against the ray walk of [`reference`] on every square.
+
+    use proptest::prelude::*;
 
     use super::*;
     use crate::generator;
     use crate::types::{File, Rank};
+
+    /// Every square of the board, a1 to h8.
+    fn squares() -> impl Iterator<Item = Square> {
+        (0..64).filter_map(Square::from_index)
+    }
+
+    /// Asserts that bishop, rook and queen attacks from every square agree with [`reference`] on
+    /// `occupied`.
+    fn assert_sliders_match(occupied: Bitboard) {
+        for sq in squares() {
+            assert_eq!(
+                bishop_attacks(sq, occupied),
+                reference::bishop_attacks(sq, occupied),
+                "bishop on {sq}, occupied {:#018x}",
+                occupied.0
+            );
+            assert_eq!(
+                rook_attacks(sq, occupied),
+                reference::rook_attacks(sq, occupied),
+                "rook on {sq}, occupied {:#018x}",
+                occupied.0
+            );
+            assert_eq!(
+                queen_attacks(sq, occupied),
+                reference::queen_attacks(sq, occupied),
+                "queen on {sq}, occupied {:#018x}",
+                occupied.0
+            );
+        }
+    }
+
+    /// Occupancies of two densities: uniform random bits (about half the board occupied, so rays
+    /// stop early) and the AND of three such words (about an eighth occupied, so rays run long).
+    fn occupancy() -> impl Strategy<Value = Bitboard> {
+        prop_oneof![
+            any::<u64>(),
+            any::<(u64, u64, u64)>().prop_map(|(a, b, c)| a & b & c),
+        ]
+        .prop_map(Bitboard)
+    }
 
     /// The square on `file` and `rank`.
     const fn sq(file: File, rank: Rank) -> Square {
@@ -145,6 +194,48 @@ mod tests {
                     (entry.mask, entry.magic, entry.shift, entry.offset)
                 );
             }
+        }
+    }
+
+    /// Knight, king and pawn tables agree with [`reference`] on every square.
+    #[test]
+    fn leapers_match_the_reference() {
+        for sq in squares() {
+            assert_eq!(
+                knight_attacks(sq),
+                reference::knight_attacks(sq),
+                "knight on {sq}"
+            );
+            assert_eq!(
+                king_attacks(sq),
+                reference::king_attacks(sq),
+                "king on {sq}"
+            );
+            for color in [Color::White, Color::Black] {
+                assert_eq!(
+                    pawn_attacks(color, sq),
+                    reference::pawn_attacks(color, sq),
+                    "{color:?} pawn on {sq}"
+                );
+            }
+        }
+    }
+
+    /// Slider lookups agree with [`reference`] on the extreme boards, which random occupancies
+    /// almost never produce: empty and full.
+    #[test]
+    fn sliders_match_the_reference_on_empty_and_full_boards() {
+        assert_sliders_match(Bitboard::EMPTY);
+        assert_sliders_match(!Bitboard::EMPTY);
+    }
+
+    proptest! {
+        #![proptest_config(crate::types::proptest::config())]
+
+        /// Magic lookups agree with [`reference`] on random occupancies, for every square.
+        #[test]
+        fn sliders_match_the_reference(occupied in occupancy()) {
+            assert_sliders_match(occupied);
         }
     }
 }

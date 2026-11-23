@@ -58,6 +58,7 @@ Position API sees no `Bitboard`, raw `u64` masks or attack tables.
 | --- | --- |
 | `src/bitboard.rs` | `Bitboard(u64)`: set operators, shifts, `pop_lsb`, file, rank and diagonal masks |
 | `src/attacks.rs` | knight, king and pawn attack tables; bishop and rook attacks through magic bitboards ([ADR 0004](docs/en/decisions/0004-magic-bitboards-over-pext.md)) |
+| `src/attacks/reference.rs` | the same attack sets by trying every jump and walking every ray with `Square::offset`; only in tests and behind the `reference` feature |
 | `src/zobrist.rs` | Zobrist keys for pieces on squares, castling rights, the en passant file and the side to move |
 | `src/board_state.rs` | `BoardState`: bitboards `by_kind[6]` and `by_color[2]` plus the mailbox `[Option<Piece>; 64]` |
 | `src/generator.rs` | table generation: magic search, attack sets, Zobrist keys, all from one fixed seed |
@@ -66,6 +67,11 @@ Position API sees no `Bitboard`, raw `u64` masks or attack tables.
 The generated tables are not in the repository; `attacks.rs` and `zobrist.rs` include them from
 `OUT_DIR`. The tests include `src/generator.rs` as an ordinary module, check the generation itself,
 and compare the included tables with a fresh generation.
+
+`attacks::reference` shares no code with the generator, so it checks the tables independently: the
+`attacks` tests compare the leaper tables with it on every square and the magic lookups on the empty
+board, the full board and random occupancies from proptest with a fixed seed. The `reference`
+feature of `beast-core` compiles the module outside tests as well.
 
 Invariants:
 

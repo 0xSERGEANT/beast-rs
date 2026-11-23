@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Compiles `attacks::reference`, the slow ray-walk attack generation, outside tests as well.
+reference = []
+
 [dev-dependencies]
 proptest.workspace = true
 
