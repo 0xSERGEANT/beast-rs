@@ -78,9 +78,8 @@ Invariants:
 - `BoardState` keeps the bitboards and the mailbox in agreement; `BoardState::is_consistent`
   checks it, and putting a piece on an occupied square fails a `debug_assert!`.
 - The same seed gives the same magics, attack tables and keys on every build.
-- Items that only a later part of the engine will use carry `#[expect(dead_code)]` outside tests
-  with the reason: the `Bitboard` shifts until pawn move generation, `attacks::reference` while
-  only tests call it.
+- `attacks::reference` carries `#[expect(dead_code)]` outside tests: with the `reference` feature it
+  is compiled, but only tests call it.
 
 ## Layer 2: Position API
 
@@ -95,6 +94,9 @@ attack tables.
 | `position.rs` | `Position` and `StateInfo`; board and attack queries, pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
 | `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
+| `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `captured_piece` |
+| `position/see.rs` | `see_ge`: static exchange evaluation with x-rays ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md)) |
+| `position/notation.rs` | `parse_uci_move`, `parse_san` and `MoveParseError` |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
 clock, checkers, the move and the captured piece) on `history`, and `unmake_move` pops it, so it
@@ -104,6 +106,16 @@ en passant square is kept only when a capture on it is legal
 `is_repetition` counts one repetition inside the search tree and two before its root
 ([ADR 0016](docs/en/decisions/0016-repetition-once-in-tree-twice-before-root.md)).
 
+The generator returns legal moves only
+([ADR 0006](docs/en/decisions/0006-legal-move-generation-by-category.md)): pinned pieces move
+along the pin line, in check other pieces move onto the checking line, and king moves and en
+passant captures are tested against the attacks after the move. `Captures` holds every capture
+and the queen promotions, `Quiets` everything else, so the two never overlap and together give
+`All`; `Evasions` is `All` for a side in check
+([ADR 0017](docs/en/decisions/0017-contents-of-move-categories.md)). `is_legal` checks a move
+from outside the generator against the generated list, and `make_move` asserts it in debug
+builds.
+
 Invariants (section 7 of the design doc), checked with `debug_assert!` after every change and by
 tests:
 
@@ -112,3 +124,7 @@ tests:
 - The bitboards and the mailbox describe the same placement, and each side has one king.
 - The side that is not to move is never in check; `from_fen` rejects such positions.
 - `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history.
+
+Besides the unit tests of each file, a proptest in `position/movegen.rs` plays random games from
+fixed positions with a fixed seed and checks every invariant above in each position, together
+with the categories and `gives_check`.

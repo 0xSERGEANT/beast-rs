@@ -9,10 +9,6 @@ use crate::types::{File, Rank, Square, SquareSet};
 /// The a-file.
 const FILE_A: u64 = 0x0101_0101_0101_0101;
 /// The h-file.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "pawn move generation is the first user")
-)]
 const FILE_H: u64 = FILE_A << 7;
 /// Rank 1.
 const RANK_1: u64 = 0xff;
@@ -137,37 +133,21 @@ impl Bitboard {
     }
 
     /// Every square one rank up; rank 8 drops off.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "pawn move generation is the first user")
-    )]
     pub(crate) const fn north(self) -> Self {
         Self(self.0 << 8)
     }
 
     /// Every square one rank down; rank 1 drops off.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "pawn move generation is the first user")
-    )]
     pub(crate) const fn south(self) -> Self {
         Self(self.0 >> 8)
     }
 
     /// Every square one file right; the h-file drops off instead of wrapping to the a-file.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "pawn move generation is the first user")
-    )]
     pub(crate) const fn east(self) -> Self {
         Self((self.0 << 1) & !FILE_A)
     }
 
     /// Every square one file left; the a-file drops off instead of wrapping to the h-file.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "pawn move generation is the first user")
-    )]
     pub(crate) const fn west(self) -> Self {
         Self((self.0 >> 1) & !FILE_H)
     }

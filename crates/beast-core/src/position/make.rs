@@ -20,6 +20,7 @@ impl Position {
     ///
     /// If `mv` does not start on a piece.
     pub fn make_move(&mut self, mv: Move) {
+        debug_assert!(self.is_legal(mv), "{mv} is not legal in {self:?}");
         let us = self.side;
         let (from, to) = (mv.from(), mv.to());
         let piece = self
@@ -193,7 +194,7 @@ impl Position {
 
 /// The squares the rook leaves and reaches when the king castles to `king_to`: h to f for O-O,
 /// a to d for O-O-O.
-fn castling_rook(king_to: Square) -> (Square, Square) {
+pub(super) fn castling_rook(king_to: Square) -> (Square, Square) {
     let rank = king_to.rank();
     let (from, to) = if king_to.file() == File::G {
         (File::H, File::F)

@@ -2,14 +2,21 @@
 //! board, which moves are legal and how a move changes the position, always in layer 0 types:
 //! bitboards stay inside `beast-core`.
 //!
-//! The submodules split the work: `fen` reads and writes FEN, `make` applies and takes back moves.
+//! The submodules split the work: `fen` reads and writes FEN, `make` applies and takes back moves,
+//! `movegen` generates legal moves by category, `see` evaluates exchanges, and `notation` reads
+//! moves in UCI and SAN notation.
 
 mod fen;
 mod make;
+mod movegen;
+mod notation;
+mod see;
 
 use std::fmt;
 
 pub use fen::FenError;
+pub use movegen::{All, Captures, Evasions, GenKind, Quiets};
+pub use notation::MoveParseError;
 
 use crate::attacks;
 use crate::bitboard::Bitboard;
@@ -313,6 +320,12 @@ impl Position {
     /// The pieces of either color that stand alone between the king of `c` and an enemy slider
     /// aimed at it: moving such a piece off the line would expose the king.
     fn blockers(&self, c: Color) -> Bitboard {
+        self.blockers_and_pinners(c).0
+    }
+
+    /// The blockers of the king of `c` (see [`Position::blockers`]) and the enemy sliders that
+    /// pin a piece of `c` to it.
+    fn blockers_and_pinners(&self, c: Color) -> (Bitboard, Bitboard) {
         let king = self.king(c);
         let them = !c;
         let board = &self.board;
@@ -322,14 +335,17 @@ impl Position {
             | (attacks::rook_attacks(king, Bitboard::EMPTY)
                 & (board.pieces(them, PieceKind::Rook) | queens));
         let occupied = board.occupied();
-        let mut blockers = Bitboard::EMPTY;
+        let (mut blockers, mut pinners) = (Bitboard::EMPTY, Bitboard::EMPTY);
         while let Some(sniper) = snipers.pop_lsb() {
             let between = Bitboard::between(king, sniper) & occupied;
             if between.count() == 1 {
                 blockers |= between;
+                if !(between & board.occupied_by(c)).is_empty() {
+                    pinners |= Bitboard::from_square(sniper);
+                }
             }
         }
-        blockers
+        (blockers, pinners)
     }
 
     /// Whether a pawn of the side to move can legally capture en passant on `target`: a pawn
