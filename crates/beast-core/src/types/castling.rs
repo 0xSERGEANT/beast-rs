@@ -46,3 +46,43 @@ impl CastlingRights {
         1 << (color as u8 * 2 + side as u8)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Setting and removing individual castling rights.
+
+    use super::*;
+
+    /// Every color and side.
+    const RIGHTS: [(Color, Side); 4] = [
+        (Color::White, Side::King),
+        (Color::White, Side::Queen),
+        (Color::Black, Side::King),
+        (Color::Black, Side::Queen),
+    ];
+
+    /// `ALL` has every right, `NONE` and the default have none.
+    #[test]
+    fn all_and_none() {
+        for (color, side) in RIGHTS {
+            assert!(CastlingRights::ALL.has(color, side));
+            assert!(!CastlingRights::NONE.has(color, side));
+        }
+        assert_eq!(CastlingRights::default(), CastlingRights::NONE);
+    }
+
+    /// Removing one right leaves the other three, and removing it again changes nothing.
+    #[test]
+    fn remove_takes_one_right() {
+        for removed in RIGHTS {
+            let mut rights = CastlingRights::ALL;
+            rights.remove(removed.0, removed.1);
+            let after_first = rights;
+            rights.remove(removed.0, removed.1);
+            assert_eq!(rights, after_first);
+            for (color, side) in RIGHTS {
+                assert_eq!(rights.has(color, side), (color, side) != removed);
+            }
+        }
+    }
+}

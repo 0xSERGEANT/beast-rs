@@ -74,3 +74,86 @@ impl Neg for Score {
         Self(-self.0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Mate arithmetic of `Score`: ordering, clamping, negation and the UCI form.
+
+    use proptest::prelude::*;
+
+    use super::*;
+
+    /// The ply `n`, which the tests keep within `0..=Ply::MAX`.
+    fn ply(n: u16) -> Ply {
+        Ply::new(n).unwrap()
+    }
+
+    /// A faster mate is better for the winner and worse for the loser.
+    #[test]
+    fn faster_mate_is_better() {
+        for n in 0..Ply::MAX.get() {
+            assert!(Score::mate_in(ply(n)) > Score::mate_in(ply(n + 1)));
+            assert!(-Score::mate_in(ply(n)) < -Score::mate_in(ply(n + 1)));
+        }
+    }
+
+    /// Every mate score is a mate for both signs, and every score fits in an `i16`.
+    #[test]
+    fn mate_scores_are_mates_and_fit_in_i16() {
+        for n in 0..=Ply::MAX.get() {
+            let mate = Score::mate_in(ply(n));
+            assert!(mate.is_mate() && (-mate).is_mate());
+            assert!(i16::try_from(mate.0).is_ok());
+        }
+        assert!(i16::try_from(Score::cp(i32::MAX).0).is_ok());
+        assert!(i16::try_from(Score::cp(i32::MIN).0).is_ok());
+    }
+
+    /// UCI prints centipawns, and mates in full moves, negative when being mated.
+    #[test]
+    fn uci_form() {
+        assert_eq!(Score::DRAW.to_uci(), "cp 0");
+        assert_eq!(Score::cp(-35).to_uci(), "cp -35");
+        assert_eq!(Score::mate_in(ply(1)).to_uci(), "mate 1");
+        assert_eq!(Score::mate_in(ply(2)).to_uci(), "mate 1");
+        assert_eq!(Score::mate_in(ply(3)).to_uci(), "mate 2");
+        assert_eq!((-Score::mate_in(ply(0))).to_uci(), "mate 0");
+        assert_eq!((-Score::mate_in(ply(2))).to_uci(), "mate -1");
+        assert_eq!((-Score::mate_in(ply(4))).to_uci(), "mate -2");
+    }
+
+    /// Clamping stops exactly below the mate range.
+    #[test]
+    fn clamping_stops_below_mates() {
+        assert_eq!(Score::cp(i32::MAX), Score::cp(31_744));
+        assert_eq!(Score::cp(i32::MIN), Score::cp(-31_744));
+        assert!(Score::cp(i32::MAX) < Score::mate_in(Ply::MAX));
+    }
+
+    proptest! {
+        #![proptest_config(crate::types::proptest::config())]
+
+        /// No centipawn value reads as a mate or reaches a mate score of either sign.
+        #[test]
+        fn centipawns_never_reach_mates(centipawns in any::<i32>(), n in 0..=Ply::MAX.get()) {
+            let score = Score::cp(centipawns);
+            prop_assert!(!score.is_mate());
+            prop_assert!(score < Score::mate_in(ply(n)));
+            prop_assert!(score > -Score::mate_in(ply(n)));
+        }
+
+        /// Centipawns inside the range are kept unchanged.
+        #[test]
+        fn centipawns_in_range_are_kept(centipawns in -31_744..=31_744i32) {
+            prop_assert_eq!(Score::cp(centipawns).to_uci(), format!("cp {centipawns}"));
+        }
+
+        /// Negation is its own inverse and reverses the order.
+        #[test]
+        fn negation_reverses_order(a in any::<i32>(), b in any::<i32>()) {
+            let (a, b) = (Score::cp(a), Score::cp(b));
+            prop_assert_eq!(-(-a), a);
+            prop_assert_eq!(a < b, -a > -b);
+        }
+    }
+}

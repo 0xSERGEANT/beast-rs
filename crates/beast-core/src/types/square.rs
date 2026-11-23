@@ -203,3 +203,70 @@ impl fmt::Display for Square {
         write!(f, "{}{}", self.file(), self.rank())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Square indexing, coordinates, offsets and names.
+
+    use super::*;
+
+    /// Every square, a1 to h8.
+    fn squares() -> impl Iterator<Item = Square> {
+        (0..64).filter_map(Square::from_index)
+    }
+
+    /// Indices outside the board are rejected.
+    #[test]
+    fn indices_are_bounded() {
+        assert_eq!(squares().count(), 64);
+        assert_eq!(Square::from_index(64), None);
+        assert_eq!(File::from_index(8), None);
+        assert_eq!(Rank::from_index(8), None);
+    }
+
+    /// File and rank of a square rebuild the same square; a1 is 0 and h8 is 63.
+    #[test]
+    fn coordinates_round_trip() {
+        for sq in squares() {
+            assert_eq!(Square::from_coords(sq.file(), sq.rank()), sq);
+        }
+        assert_eq!(Square::from_coords(File::A, Rank::R1).index(), 0);
+        assert_eq!(Square::from_coords(File::H, Rank::R8).index(), 63);
+    }
+
+    /// Offsets move right and up for positive values and stop at the board edge.
+    #[test]
+    fn offset_stays_on_the_board() {
+        let e4 = Square::from_coords(File::E, Rank::R4);
+        assert_eq!(
+            e4.offset(1, 2),
+            Some(Square::from_coords(File::F, Rank::R6))
+        );
+        assert_eq!(
+            e4.offset(-4, -3),
+            Some(Square::from_coords(File::A, Rank::R1))
+        );
+        assert_eq!(e4.offset(4, 0), None);
+        assert_eq!(e4.offset(0, -4), None);
+        assert_eq!(e4.offset(i8::MIN, i8::MAX), None);
+    }
+
+    /// Flipping mirrors the rank, keeps the file, and undoes itself.
+    #[test]
+    fn flip_vertical_mirrors_the_rank() {
+        for sq in squares() {
+            let flipped = sq.flip_vertical();
+            assert_eq!(flipped.file(), sq.file());
+            assert_eq!(flipped.rank().index(), 7 - sq.rank().index());
+            assert_eq!(flipped.flip_vertical(), sq);
+        }
+    }
+
+    /// Squares print as `a1` … `h8`.
+    #[test]
+    fn names() {
+        assert_eq!(Square::from_coords(File::A, Rank::R1).to_string(), "a1");
+        assert_eq!(Square::from_coords(File::E, Rank::R4).to_string(), "e4");
+        assert_eq!(Square::from_coords(File::H, Rank::R8).to_string(), "h8");
+    }
+}

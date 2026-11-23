@@ -175,3 +175,140 @@ impl ExactSizeIterator for Squares {}
 
 /// Once empty, the mask stays empty.
 impl FusedIterator for Squares {}
+
+#[cfg(test)]
+mod tests {
+    //! Algebraic properties of `SquareSet` checked with proptest under a fixed seed, and the domain
+    //! shifts on hand-picked squares.
+
+    use proptest::prelude::*;
+
+    use super::*;
+
+    /// Any set of squares.
+    fn any_set() -> impl Strategy<Value = SquareSet> {
+        any::<u64>().prop_map(SquareSet::from_bits)
+    }
+
+    /// The square on `file` and `rank`.
+    fn sq(file: File, rank: Rank) -> Square {
+        Square::from_coords(file, rank)
+    }
+
+    /// The set of the given squares.
+    fn set(squares: &[Square]) -> SquareSet {
+        SquareSet::from_bits(squares.iter().fold(0, |bits, sq| bits | 1 << sq.index()))
+    }
+
+    /// Every square of the board, a1 to h8.
+    fn squares() -> impl Iterator<Item = Square> {
+        (0..64).filter_map(Square::from_index)
+    }
+
+    proptest! {
+        #![proptest_config(crate::types::proptest::config())]
+
+        /// `&` and `|` are associative.
+        #[test]
+        fn and_or_are_associative(a in any_set(), b in any_set(), c in any_set()) {
+            prop_assert_eq!((a & b) & c, a & (b & c));
+            prop_assert_eq!((a | b) | c, a | (b | c));
+        }
+
+        /// De Morgan's laws: `!(a & b) == !a | !b` and `!(a | b) == !a & !b`.
+        #[test]
+        fn de_morgan_laws_hold(a in any_set(), b in any_set()) {
+            prop_assert_eq!(!(a & b), !a | !b);
+            prop_assert_eq!(!(a | b), !a & !b);
+        }
+
+        /// `len` equals the number of squares `iter` yields, and `size_hint` is exact.
+        #[test]
+        fn len_matches_iteration(a in any_set()) {
+            prop_assert_eq!(a.len() as usize, a.iter().count());
+            prop_assert_eq!(a.iter().size_hint(), (a.len() as usize, Some(a.len() as usize)));
+        }
+
+        /// `iter` yields exactly the members, in ascending order.
+        #[test]
+        fn iteration_yields_members_in_order(a in any_set()) {
+            let yielded: Vec<Square> = a.iter().collect();
+            let members: Vec<Square> = squares().filter(|&sq| a.contains(sq)).collect();
+            prop_assert_eq!(yielded, members);
+        }
+
+        /// The complement holds exactly the squares the set does not.
+        #[test]
+        fn complement_flips_membership(a in any_set()) {
+            for sq in squares() {
+                prop_assert_eq!((!a).contains(sq), !a.contains(sq));
+            }
+        }
+
+        /// Moving forward for White and back for Black restores a set without rank 8 squares.
+        #[test]
+        fn forward_round_trips_below_the_last_rank(a in any_set()) {
+            let a = a & !SquareSet::rank(Rank::R8);
+            prop_assert_eq!(a.forward(Color::White).forward(Color::Black), a);
+        }
+    }
+
+    /// Files and ranks hold their eight squares.
+    #[test]
+    fn files_and_ranks_hold_eight_squares() {
+        assert_eq!(SquareSet::file(File::C).len(), 8);
+        assert!(
+            SquareSet::file(File::C)
+                .iter()
+                .all(|sq| sq.file() == File::C)
+        );
+        assert_eq!(SquareSet::rank(Rank::R5).len(), 8);
+        assert!(
+            SquareSet::rank(Rank::R5)
+                .iter()
+                .all(|sq| sq.rank() == Rank::R5)
+        );
+        assert_eq!(SquareSet::EMPTY.len(), 0);
+        assert_eq!(SquareSet::default(), SquareSet::EMPTY);
+    }
+
+    /// Pawns move up for White and down for Black; the last rank drops off.
+    #[test]
+    fn forward_shifts_toward_the_opponent() {
+        let e4 = set(&[sq(File::E, Rank::R4)]);
+        assert_eq!(e4.forward(Color::White), set(&[sq(File::E, Rank::R5)]));
+        assert_eq!(e4.forward(Color::Black), set(&[sq(File::E, Rank::R3)]));
+        assert_eq!(
+            SquareSet::rank(Rank::R8).forward(Color::White),
+            SquareSet::EMPTY
+        );
+    }
+
+    /// The front span of e4 is e5–e8 for White and e1–e3 for Black.
+    #[test]
+    fn fill_forward_is_the_front_span() {
+        let e4 = set(&[sq(File::E, Rank::R4)]);
+        let ahead = [Rank::R5, Rank::R6, Rank::R7, Rank::R8].map(|rank| sq(File::E, rank));
+        let behind = [Rank::R1, Rank::R2, Rank::R3].map(|rank| sq(File::E, rank));
+        assert_eq!(e4.fill_forward(Color::White), set(&ahead));
+        assert_eq!(e4.fill_forward(Color::Black), set(&behind));
+    }
+
+    /// The files next to e are d and f; next to a only b; next to h only g.
+    #[test]
+    fn adjacent_files_cover_whole_neighbouring_files() {
+        let e4 = set(&[sq(File::E, Rank::R4)]);
+        assert_eq!(
+            e4.adjacent_files(),
+            SquareSet::file(File::D) | SquareSet::file(File::F)
+        );
+        assert_eq!(
+            set(&[sq(File::A, Rank::R2)]).adjacent_files(),
+            SquareSet::file(File::B)
+        );
+        assert_eq!(
+            set(&[sq(File::H, Rank::R7)]).adjacent_files(),
+            SquareSet::file(File::G)
+        );
+    }
+}

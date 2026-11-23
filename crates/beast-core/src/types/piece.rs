@@ -136,3 +136,45 @@ impl Piece {
         PieceKind::ALL[(self as u8 % 6) as usize]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Pieces built from a color and a kind, and the per-kind properties.
+
+    use super::*;
+
+    /// Both colors.
+    const COLORS: [Color; 2] = [Color::White, Color::Black];
+
+    /// A piece gives back its color and kind, and its discriminant is `color * 6 + kind`.
+    #[test]
+    fn pieces_round_trip() {
+        for color in COLORS {
+            for kind in PieceKind::ALL {
+                let piece = Piece::new(color, kind);
+                assert_eq!((piece.color(), piece.kind()), (color, kind));
+                assert_eq!(piece as u8, color as u8 * 6 + kind as u8);
+            }
+        }
+    }
+
+    /// Bishops, rooks and queens slide; values grow from pawn to queen.
+    #[test]
+    fn kind_properties() {
+        let sliders: Vec<PieceKind> = PieceKind::ALL
+            .into_iter()
+            .filter(|kind| kind.is_slider())
+            .collect();
+        assert_eq!(
+            sliders,
+            [PieceKind::Bishop, PieceKind::Rook, PieceKind::Queen]
+        );
+        assert!(PieceKind::Pawn.value_hint() < PieceKind::Knight.value_hint());
+        assert_eq!(
+            PieceKind::Knight.value_hint(),
+            PieceKind::Bishop.value_hint()
+        );
+        assert!(PieceKind::Rook.value_hint() < PieceKind::Queen.value_hint());
+        assert_eq!(PieceKind::King.value_hint(), 0);
+    }
+}

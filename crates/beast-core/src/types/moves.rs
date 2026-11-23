@@ -241,3 +241,144 @@ impl fmt::Debug for MoveList {
         f.debug_list().entries(self).finish()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Lossless `Move` encoding for every combination of fields, and the move list.
+
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::types::{File, Rank};
+
+    /// Every square of the board, a1 to h8.
+    fn squares() -> impl Iterator<Item = Square> {
+        (0..64).filter_map(Square::from_index)
+    }
+
+    /// The square on `file` and `rank`.
+    fn sq(file: File, rank: Rank) -> Square {
+        Square::from_coords(file, rank)
+    }
+
+    /// Every move that can be built: all pairs of squares, every kind, every promotion piece.
+    fn every_move() -> Vec<(Move, Square, Square, MoveKind, Option<PieceKind>)> {
+        let mut moves = Vec::new();
+        for from in squares() {
+            for to in squares() {
+                moves.push((Move::new(from, to), from, to, MoveKind::Normal, None));
+                moves.push((
+                    Move::new_en_passant(from, to),
+                    from,
+                    to,
+                    MoveKind::EnPassant,
+                    None,
+                ));
+                moves.push((
+                    Move::new_castling(from, to),
+                    from,
+                    to,
+                    MoveKind::Castling,
+                    None,
+                ));
+                for piece in PROMOTIONS {
+                    let mv = Move::new_promotion(from, to, piece).unwrap();
+                    moves.push((mv, from, to, MoveKind::Promotion, Some(piece)));
+                }
+            }
+        }
+        moves
+    }
+
+    /// Encoding and decoding give back the same origin, destination, kind and promotion piece.
+    #[test]
+    fn every_move_round_trips() {
+        let moves = every_move();
+        assert_eq!(moves.len(), 64 * 64 * 7);
+        for (mv, from, to, kind, promotion) in moves {
+            assert_eq!(
+                (mv.from(), mv.to(), mv.kind(), mv.promotion()),
+                (from, to, kind, promotion)
+            );
+        }
+    }
+
+    /// Different fields never share an encoding.
+    #[test]
+    fn distinct_moves_have_distinct_encodings() {
+        let encodings: HashSet<Move> = every_move().into_iter().map(|(mv, ..)| mv).collect();
+        assert_eq!(encodings.len(), 64 * 64 * 7);
+    }
+
+    /// Every `u16` decodes to a move whose promotion piece exists exactly for promotions.
+    #[test]
+    fn every_bit_pattern_decodes() {
+        for bits in 0..=u16::MAX {
+            let mv = Move(bits);
+            assert!(mv.from().index() < 64 && mv.to().index() < 64);
+            assert_eq!(mv.promotion().is_some(), mv.kind() == MoveKind::Promotion);
+        }
+    }
+
+    /// Only knights, bishops, rooks and queens are promotion pieces.
+    #[test]
+    fn promotion_rejects_pawn_and_king() {
+        let (from, to) = (sq(File::E, Rank::R7), sq(File::E, Rank::R8));
+        assert_eq!(Move::new_promotion(from, to, PieceKind::Pawn), None);
+        assert_eq!(Move::new_promotion(from, to, PieceKind::King), None);
+    }
+
+    /// UCI notation of a quiet move, castling, en passant and promotions; `Display` is the same.
+    #[test]
+    fn uci_notation() {
+        let e2e4 = Move::new(sq(File::E, Rank::R2), sq(File::E, Rank::R4));
+        let castling = Move::new_castling(sq(File::E, Rank::R1), sq(File::G, Rank::R1));
+        let en_passant = Move::new_en_passant(sq(File::E, Rank::R5), sq(File::D, Rank::R6));
+        let queen = Move::new_promotion(
+            sq(File::E, Rank::R7),
+            sq(File::E, Rank::R8),
+            PieceKind::Queen,
+        );
+        let knight = Move::new_promotion(
+            sq(File::A, Rank::R2),
+            sq(File::B, Rank::R1),
+            PieceKind::Knight,
+        );
+        assert_eq!(e2e4.to_uci(), "e2e4");
+        assert_eq!(castling.to_uci(), "e1g1");
+        assert_eq!(en_passant.to_uci(), "e5d6");
+        assert_eq!(queen.unwrap().to_uci(), "e7e8q");
+        assert_eq!(knight.unwrap().to_uci(), "a2b1n");
+        assert_eq!(e2e4.to_string(), e2e4.to_uci());
+    }
+
+    /// The list keeps moves in push order and reports its length.
+    #[test]
+    fn move_list_keeps_push_order() {
+        let mut list = MoveList::new();
+        assert!(list.is_empty());
+        let moves: Vec<Move> = squares()
+            .skip(1)
+            .take(3)
+            .map(|to| Move::new(sq(File::A, Rank::R1), to))
+            .collect();
+        for &mv in &moves {
+            list.push(mv);
+        }
+        assert_eq!(list.len(), 3);
+        assert!(!list.is_empty());
+        assert_eq!(list.iter().collect::<Vec<_>>(), moves);
+        assert_eq!((&list).into_iter().collect::<Vec<_>>(), moves);
+        assert_eq!(format!("{list:?}"), format!("{moves:?}"));
+    }
+
+    /// A list holds exactly [`MoveList::CAPACITY`] moves.
+    #[test]
+    fn move_list_fills_to_capacity() {
+        let mut list = MoveList::default();
+        for _ in 0..MoveList::CAPACITY {
+            list.push(Move::new(sq(File::A, Rank::R1), sq(File::A, Rank::R2)));
+        }
+        assert_eq!(list.len(), MoveList::CAPACITY);
+    }
+}

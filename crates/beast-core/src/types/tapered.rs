@@ -133,3 +133,48 @@ impl Sum for TaperedScore {
         iter.fold(Self::ZERO, Add::add)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Phase bounds and the blending and arithmetic of `TaperedScore`.
+
+    use super::*;
+
+    /// Phases above 24 are rejected.
+    #[test]
+    fn phase_is_bounded() {
+        assert_eq!(Phase::new(24), Some(Phase::MIDGAME));
+        assert_eq!(Phase::new(0), Some(Phase::ENDGAME));
+        assert_eq!(Phase::new(25), None);
+    }
+
+    /// The blend is the middlegame value at 24, the endgame value at 0, linear in between.
+    #[test]
+    fn taper_blends_linearly() {
+        let score = TaperedScore::new(100, -20);
+        assert_eq!(score.taper(Phase::MIDGAME), 100);
+        assert_eq!(score.taper(Phase::ENDGAME), -20);
+        assert_eq!(score.taper(Phase::new(12).unwrap()), 40);
+        assert_eq!(score.taper(Phase::new(1).unwrap()), -15);
+    }
+
+    /// The operators work on both values separately; an empty sum is zero.
+    #[test]
+    fn arithmetic_is_component_wise() {
+        let a = TaperedScore::new(10, 20);
+        let b = TaperedScore::new(1, 2);
+        assert_eq!(a + b, TaperedScore::new(11, 22));
+        assert_eq!(a - b, TaperedScore::new(9, 18));
+        assert_eq!(-a, TaperedScore::new(-10, -20));
+        assert_eq!(a * 3, TaperedScore::new(30, 60));
+        let mut c = a;
+        c += b;
+        assert_eq!(c, a + b);
+        assert_eq!([a, b].into_iter().sum::<TaperedScore>(), a + b);
+        assert_eq!(
+            std::iter::empty::<TaperedScore>().sum::<TaperedScore>(),
+            TaperedScore::ZERO
+        );
+        assert_eq!((a.mg(), a.eg()), (10, 20));
+    }
+}

@@ -7,6 +7,20 @@ use std::ops::{Add, Sub};
 ///
 /// Depth may go below zero inside quiescence search. It is a different unit from [`Ply`]: adding a
 /// `Ply` to a `Depth` does not compile.
+///
+/// ```compile_fail
+/// use beast_core::types::{Depth, Ply};
+///
+/// let _ = Depth::ONE + Ply::ZERO;
+/// ```
+///
+/// Depths of the same unit add and subtract:
+///
+/// ```
+/// use beast_core::types::Depth;
+///
+/// assert_eq!((Depth::new(3) - Depth::ONE).get(), 2);
+/// ```
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[repr(transparent)]
 pub struct Depth(i32);
@@ -82,5 +96,32 @@ impl Ply {
     #[must_use]
     pub const fn next(self) -> Option<Self> {
         Self::new(self.0 + 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Bounds of `Ply` and the arithmetic of `Depth`.
+
+    use super::*;
+
+    /// `Ply` accepts `0..=255` and steps up to `Ply::MAX`, but not beyond.
+    #[test]
+    fn ply_is_bounded() {
+        assert_eq!(Ply::new(255), Some(Ply::MAX));
+        assert_eq!(Ply::new(256), None);
+        assert_eq!(Ply::MAX.next(), None);
+        assert_eq!(Ply::ZERO.next(), Ply::new(1));
+        assert_eq!(Ply::default(), Ply::ZERO);
+    }
+
+    /// Depths add and subtract, and may go below zero.
+    #[test]
+    fn depth_arithmetic() {
+        let three = Depth::new(3);
+        assert_eq!((three + Depth::ONE).get(), 4);
+        assert_eq!((Depth::ONE - three).get(), -2);
+        assert_eq!(Depth::default(), Depth::ZERO);
+        assert!(Depth::ZERO < Depth::ONE);
     }
 }

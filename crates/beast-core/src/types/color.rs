@@ -40,3 +40,25 @@ impl Not for Color {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! The opponent and the forward direction of each color.
+
+    use super::*;
+
+    /// `!` swaps the colors and undoes itself.
+    #[test]
+    fn not_gives_the_opponent() {
+        assert_eq!(!Color::White, Color::Black);
+        assert_eq!(!Color::Black, Color::White);
+        assert_eq!(!!Color::White, Color::White);
+    }
+
+    /// White moves up the board, Black down.
+    #[test]
+    fn forward_direction() {
+        assert_eq!(Color::White.forward_rank_delta(), 1);
+        assert_eq!(Color::Black.forward_rank_delta(), -1);
+    }
+}

@@ -6,6 +6,8 @@ mod color;
 mod depth;
 mod moves;
 mod piece;
+#[cfg(test)]
+mod proptest;
 mod score;
 mod square;
 mod square_set;

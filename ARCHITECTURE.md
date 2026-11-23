@@ -24,6 +24,10 @@ nothing in it knows how the board is stored. One file per concept: `color.rs`, `
 `MoveList`), `castling.rs` (`CastlingRights`, `Side`), `score.rs`, `tapered.rs` (`Phase`,
 `TaperedScore`), `depth.rs` (`Depth`, `Ply`).
 
+Tests live next to the code, in a `#[cfg(test)] mod tests` at the end of each file. Property tests
+use proptest with the fixed seed from `proptest.rs`, so every run checks the same cases.
+That `Depth` and `Ply` do not mix is a `compile_fail` doctest on `Depth`.
+
 Invariants:
 
 - An invalid value cannot be constructed. Constructors from raw numbers return `Option`
