@@ -108,7 +108,7 @@ attack tables.
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
 | `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `is_capture_stage` ([ADR 0023](docs/en/decisions/0023-captures-category-and-capture-stage.md)), `captured_piece` |
 | `position/see.rs` | `see_ge`: static exchange evaluation with x-rays ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md)) |
-| `position/notation.rs` | `parse_uci_move`, `parse_san` and `MoveParseError` |
+| `position/notation.rs` | `parse_uci_move`, `parse_san` with the strict SAN grammar of PGN, and `MoveParseError` ([ADR 0020](docs/en/decisions/0020-strict-move-notation.md)) |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
 clock, fullmove number, checkers and the last change) on `history`, and `unmake_move` pops it, so

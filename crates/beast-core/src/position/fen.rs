@@ -23,6 +23,9 @@ const BACK_RANK: [PieceKind; 8] = [
 
 /// Why a string is not the FEN of a valid position: a malformed field, or a broken rule of
 /// ADR 0018. The rules are reported in the order of the ADR, after every field has parsed.
+///
+/// The enum is exhaustive on purpose (ADR 0020): a new variant breaks the build of every `match`
+/// that does not handle it, which inside the workspace lists every place to update.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum FenError {
     /// The string is not six non-empty fields separated by single spaces.
