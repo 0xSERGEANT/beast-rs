@@ -1,7 +1,7 @@
 //! Legal move generation by category (ADR 0006, ADR 0017): [`Position::generate`] with
 //! [`Captures`], [`Quiets`], [`Evasions`] or [`All`], and the checks for moves that do not come
 //! from the generator: [`Position::is_legal`], [`Position::gives_check`],
-//! [`Position::is_capture`] and [`Position::captured_piece`].
+//! [`Position::is_capture`], [`Position::is_capture_stage`] and [`Position::captured_piece`].
 //!
 //! Every generated move is legal. Pieces pinned to their king move only along the pin line; in
 //! check, other pieces move only onto the checking line or the checker, and in double check only
@@ -35,6 +35,10 @@ pub trait GenKind: sealed::Sealed {}
 
 /// Captures, en passant and captures that promote included, and promotions to a queen without a
 /// capture.
+///
+/// The name follows the main content: a queen promotion without a capture is in this category,
+/// but [`Position::is_capture`] is false for it. [`Position::is_capture_stage`] tells for any
+/// legal move whether it is in this category (ADR 0023).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Captures;
 
@@ -164,12 +168,27 @@ impl Position {
     /// Whether `mv` captures a piece: en passant always does, castling never does, any other move
     /// does when its destination is occupied.
     ///
+    /// A queen promotion without a capture is not a capture, although [`Captures`] holds it;
+    /// [`Position::is_capture_stage`] answers for the category.
+    ///
     /// `mv` must be legal in this position; nothing is checked, and for any other move the answer
     /// is unspecified (ADR 0021): `e1d1` in the starting position counts as a capture.
     /// [`Position::is_legal`] accepts any move.
     #[must_use]
     pub fn is_capture(&self, mv: Move) -> bool {
         self.captured_piece(mv).is_some()
+    }
+
+    /// Whether [`Position::generate`] puts `mv` in [`Captures`]: `mv` captures, en passant and
+    /// captures that promote included, or promotes to a queen (ADR 0023). The search uses it to
+    /// tell the moves of the capture stage from the quiet ones, for example to pick a history
+    /// table.
+    ///
+    /// `mv` must be legal in this position; nothing is checked, and for any other move the answer
+    /// is unspecified (ADR 0021). [`Position::is_legal`] accepts any move.
+    #[must_use]
+    pub fn is_capture_stage(&self, mv: Move) -> bool {
+        self.is_capture(mv) || mv.promotion() == Some(PieceKind::Queen)
     }
 
     /// The kind of the piece `mv` captures, if any.
@@ -427,8 +446,8 @@ mod tests {
     }
 
     /// Asserts what ADR 0017 promises for `position`: `Captures` and `Quiets` do not overlap and
-    /// give `All`, `Captures` holds exactly the captures and queen promotions, and in check
-    /// `Evasions` gives `All`.
+    /// give `All`, `Captures` holds exactly the captures and queen promotions, which are the moves
+    /// `is_capture_stage` accepts (ADR 0023), and in check `Evasions` gives `All`.
     fn assert_categories(position: &Position) {
         let all = moves::<All>(position);
         let captures = moves::<Captures>(position);
@@ -438,6 +457,11 @@ mod tests {
         for &mv in &all {
             let noisy = position.is_capture(mv) || mv.promotion() == Some(PieceKind::Queen);
             assert_eq!(captures.contains(&mv), noisy, "{mv} in {position:?}");
+            assert_eq!(
+                position.is_capture_stage(mv),
+                captures.contains(&mv),
+                "{mv} in {position:?}"
+            );
         }
         if position.in_check() {
             assert_eq!(moves::<Evasions>(position), all, "{position:?}");
@@ -552,6 +576,31 @@ mod tests {
         );
         assert!(position.is_legal(mv));
         assert!(!position.is_legal(stray));
+    }
+
+    /// `is_capture_stage` and `is_capture` on each kind of move: they differ only on a queen
+    /// promotion without a capture (ADR 0023).
+    #[test]
+    fn capture_stage_by_kind_of_move() {
+        let position = position("r3k3/1P6/8/3pP3/8/8/8/4K2R w Kq d6 0 1");
+        for (uci, capture, capture_stage) in [
+            ("b7b8q", false, true),
+            ("b7b8n", false, false),
+            ("b7a8n", true, true),
+            ("b7a8q", true, true),
+            ("e5d6", true, true),
+            ("e5e6", false, false),
+            ("e1g1", false, false),
+        ] {
+            let mv = self::uci(&position, uci);
+            assert_eq!(position.is_capture(mv), capture, "{uci}");
+            assert_eq!(position.is_capture_stage(mv), capture_stage, "{uci}");
+            assert_eq!(
+                moves::<Captures>(&position).contains(&mv),
+                capture_stage,
+                "{uci}"
+            );
+        }
     }
 
     /// `gives_check`, `is_capture` and `captured_piece` agree with what making the move does.
