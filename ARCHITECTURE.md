@@ -100,8 +100,8 @@ attack tables.
 | `position/notation.rs` | `parse_uci_move`, `parse_san` and `MoveParseError` |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
-clock, checkers, the move and the captured piece) on `history`, and `unmake_move` pops it, so it
-takes no arguments and can only take back the last move. The key is updated incrementally. The
+clock, fullmove number, checkers, the move and the captured piece) on `history`, and
+`unmake_move` pops it, so it takes no arguments and can only take back the last move. The key is updated incrementally. The
 en passant square is kept only when a capture on it is legal
 ([ADR 0015](docs/en/decisions/0015-en-passant-square-only-when-capture-is-legal.md)), and
 `is_repetition` counts one repetition inside the search tree and two before its root
@@ -130,7 +130,11 @@ tests:
   ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)). `from_fen` reports the first rule
   broken, and the invariant check calls the same function, so no valid position overflows the
   256 moves of a `MoveList`.
-- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history.
+- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history. Both
+  move counters live in `StateInfo` and saturate at 65535, so this holds at their limits too.
+- `from_fen` accepts only the form `to_fen` prints, so `to_fen(from_fen(s)) == s` for every
+  accepted `s`, except that an en passant square without a legal capture becomes `-`
+  ([ADR 0019](docs/en/decisions/0019-canonical-fen-and-saturating-counters.md)).
 
 Besides the unit tests of each file, a proptest in `position/movegen.rs` plays random games from
 fixed positions with a fixed seed and checks every invariant above in each position, together

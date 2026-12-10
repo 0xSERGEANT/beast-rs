@@ -25,21 +25,22 @@ const BACK_RANK: [PieceKind; 8] = [
 /// ADR 0018. The rules are reported in the order of the ADR, after every field has parsed.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum FenError {
-    /// The string does not have six fields separated by spaces.
+    /// The string is not six non-empty fields separated by single spaces.
     FieldCount,
-    /// The piece placement is malformed: not eight ranks of eight squares, or an unknown piece
-    /// letter.
+    /// The piece placement is malformed: not eight ranks of eight squares, an unknown piece
+    /// letter, or two digits in a row.
     Placement,
     /// The side to move is neither `w` nor `b`.
     SideToMove,
-    /// The castling field is not `-` or distinct letters of `KQkq`, or names a right whose king or
-    /// rook is not on its starting square.
+    /// The castling field is not `-` or letters of `KQkq` in this order, each at most once, or it
+    /// names a right whose king or rook is not on its starting square.
     Castling,
     /// The en passant field is not `-` or a square behind a pawn that has just made a double step.
     EnPassant,
-    /// The halfmove clock is not a number from 0 to 65535.
+    /// The halfmove clock is not a number from 0 to 65535 written without a sign or leading zeros.
     HalfmoveClock,
-    /// The fullmove number is not a number from 1 to 65535.
+    /// The fullmove number is not a number from 1 to 65535 written without a sign or leading
+    /// zeros.
     FullmoveNumber,
     /// A side does not have exactly one king.
     Kings,
@@ -56,7 +57,7 @@ pub enum FenError {
 impl fmt::Display for FenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
-            Self::FieldCount => "FEN must have six fields separated by spaces",
+            Self::FieldCount => "FEN must have six fields separated by single spaces",
             Self::Placement => "malformed piece placement",
             Self::SideToMove => "side to move must be `w` or `b`",
             Self::Castling => "invalid castling rights",
@@ -99,8 +100,11 @@ impl Position {
     /// Parses a position from FEN: placement, side to move, castling rights, en passant square,
     /// halfmove clock and fullmove number.
     ///
-    /// An en passant square is kept only if a pawn can legally capture on it (ADR 0015), so
-    /// [`Position::to_fen`] may print `-` where the input had a square.
+    /// Only the form that [`Position::to_fen`] prints is accepted (ADR 0019): single spaces
+    /// between the fields, no two digits in a row in the placement, castling letters in the
+    /// order `KQkq`, and numbers without a sign or leading zeros. The one difference: an en
+    /// passant square is kept only if a pawn can legally capture on it (ADR 0015), so `to_fen` may
+    /// print `-` where the input had a square.
     ///
     /// # Errors
     ///
@@ -109,10 +113,13 @@ impl Position {
     /// can give, the side not to move in check, castling rights without their king and rook, or an
     /// en passant square that no double step has just passed.
     pub fn from_fen(fen: &str) -> Result<Self, FenError> {
-        let fields: Vec<&str> = fen.split_ascii_whitespace().collect();
+        let fields: Vec<&str> = fen.split(' ').collect();
         let &[placement, side, castling, en_passant, halfmove, fullmove] = fields.as_slice() else {
             return Err(FenError::FieldCount);
         };
+        if fields.iter().any(|field| field.is_empty()) {
+            return Err(FenError::FieldCount);
+        }
         let board = parse_placement(placement)?;
         let side = match side {
             "w" => Color::White,
@@ -121,12 +128,8 @@ impl Position {
         };
         let castling = parse_castling(castling)?;
         let en_passant = parse_en_passant(en_passant)?;
-        let halfmove = halfmove
-            .parse::<u16>()
-            .map_err(|_| FenError::HalfmoveClock)?;
-        let fullmove = fullmove
-            .parse::<u16>()
-            .ok()
+        let halfmove = parse_counter(halfmove).ok_or(FenError::HalfmoveClock)?;
+        let fullmove = parse_counter(fullmove)
             .filter(|&n| n >= 1)
             .ok_or(FenError::FullmoveNumber)?;
         let position = Self::assemble(board, side, castling, en_passant, halfmove, fullmove);
@@ -255,10 +258,16 @@ fn parse_placement(placement: &str) -> Result<BoardState, FenError> {
     }
     for (rank, row) in Rank::ALL.into_iter().rev().zip(ranks) {
         let mut file = 0;
+        let mut after_digit = false;
         for c in row.chars() {
             if let Some(skip) = c.to_digit(10).filter(|n| (1..=8).contains(n)) {
+                if after_digit {
+                    return Err(FenError::Placement);
+                }
+                after_digit = true;
                 file += skip;
             } else {
+                after_digit = false;
                 let piece = piece_from_letter(c).ok_or(FenError::Placement)?;
                 let sq = u8::try_from(file)
                     .ok()
@@ -278,30 +287,36 @@ fn parse_placement(placement: &str) -> Result<BoardState, FenError> {
     Ok(board)
 }
 
-/// Parses the castling field: `-`, or distinct letters of `KQkq`. Whether the king and rook of
-/// each right stand in place is a rule of ADR 0018, checked later.
+/// Parses the castling field: `-`, or letters of `KQkq` in this order, each at most once
+/// (ADR 0019). Whether the king and rook of each right stand in place is a rule of ADR 0018,
+/// checked later.
 fn parse_castling(field: &str) -> Result<CastlingRights, FenError> {
     if field == "-" {
         return Ok(CastlingRights::NONE);
     }
-    let mut named = [false; 4];
-    for c in field.chars() {
-        let index = RIGHTS
-            .iter()
-            .position(|&(color, side)| castling_letter(color, side) == c)
-            .ok_or(FenError::Castling)?;
-        if named[index] {
-            return Err(FenError::Castling);
-        }
-        named[index] = true;
-    }
+    // Each letter may appear once, in the order of `RIGHTS`, so the letters are taken off the
+    // front of the field in that order and nothing may be left.
+    let mut rest = field;
     let mut rights = CastlingRights::ALL;
-    for (&(color, side), named) in RIGHTS.iter().zip(named) {
-        if !named {
-            rights.remove(color, side);
+    for (color, side) in RIGHTS {
+        match rest.strip_prefix(castling_letter(color, side)) {
+            Some(after) => rest = after,
+            None => rights.remove(color, side),
         }
     }
-    Ok(rights)
+    if rest.is_empty() {
+        Ok(rights)
+    } else {
+        Err(FenError::Castling)
+    }
+}
+
+/// Parses a move counter as `to_fen` writes it: decimal digits without a sign or leading zeros,
+/// at most 65535.
+fn parse_counter(field: &str) -> Option<u16> {
+    let canonical =
+        field.bytes().all(|b| b.is_ascii_digit()) && (field == "0" || !field.starts_with('0'));
+    canonical.then(|| field.parse().ok()).flatten()
 }
 
 /// Parses the en passant field: `-` or a square name. Whether a double step has just passed the
@@ -410,6 +425,105 @@ mod tests {
         ] {
             assert_eq!(Position::from_fen(fen), Err(error), "{fen}");
         }
+    }
+
+    /// The FEN of `fen` after the UCI move `uci`, which must be legal.
+    fn fen_after(fen: &str, uci: &str) -> (Position, String) {
+        let mut position = Position::from_fen(fen).unwrap_or_else(|err| panic!("{fen}: {err}"));
+        let mv = position
+            .parse_uci_move(uci)
+            .unwrap_or_else(|err| panic!("{uci} in {fen}: {err}"));
+        position.make_move(mv);
+        let printed = position.to_fen();
+        (position, printed)
+    }
+
+    /// After a move of Black from the largest fullmove number, the number saturates, and the
+    /// printed FEN reads back as the same position.
+    #[test]
+    fn round_trip_after_the_largest_fullmove_number() {
+        let (position, fen) = fen_after("4k3/8/8/8/8/8/8/4K3 b - - 0 65535", "e8d8");
+        assert_eq!(fen, "3k4/8/8/8/8/8/8/4K3 w - - 1 65535");
+        assert_eq!(Position::from_fen(&fen), Ok(position));
+    }
+
+    /// After a quiet move from the largest halfmove clock, the clock saturates, and the printed
+    /// FEN reads back as the same position.
+    #[test]
+    fn round_trip_after_the_largest_halfmove_clock() {
+        let (position, fen) = fen_after("4k3/8/8/8/8/8/8/4K3 w - - 65535 10", "e1d1");
+        assert_eq!(fen, "4k3/8/8/8/8/8/8/3K4 b - - 65535 10");
+        assert_eq!(Position::from_fen(&fen), Ok(position));
+    }
+
+    /// Fields are separated by exactly one space, with none before the first or after the last.
+    #[test]
+    fn fields_are_separated_by_single_spaces() {
+        for fen in [
+            "4k3/8/8/8/8/8/8/4K3  w - - 0 1",
+            " 4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+            "4k3/8/8/8/8/8/8/4K3 w - - 0 1 ",
+            "4k3/8/8/8/8/8/8/4K3\tw - - 0 1",
+        ] {
+            assert!(Position::from_fen(fen).is_err(), "{fen:?}");
+        }
+        assert_eq!(
+            Position::from_fen("4k3/8/8/8/8/8/8/4K3  w - - 0 1"),
+            Err(FenError::FieldCount)
+        );
+    }
+
+    /// Empty squares of a rank are written as one digit, never two digits in a row.
+    #[test]
+    fn placement_has_no_adjacent_digits() {
+        assert_eq!(
+            Position::from_fen("4k3/44/8/8/8/8/8/4K3 w - - 0 1"),
+            Err(FenError::Placement)
+        );
+        assert_eq!(
+            Position::from_fen("4k3/8/8/8/8/8/8/4K12 w - - 0 1"),
+            Err(FenError::Placement)
+        );
+    }
+
+    /// Castling letters come in the order `KQkq`, each at most once.
+    #[test]
+    fn castling_letters_are_in_order() {
+        for castling in ["QK", "kK", "qk", "KK", "KKq", "Kqk"] {
+            let fen = format!("r3k2r/8/8/8/8/8/8/R3K2R w {castling} - 0 1");
+            assert_eq!(Position::from_fen(&fen), Err(FenError::Castling), "{fen}");
+        }
+        let fen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+        assert_eq!(
+            Position::from_fen(fen).map(|p| p.to_fen()),
+            Ok(fen.to_owned())
+        );
+    }
+
+    /// The counters are plain decimal numbers: no sign, no leading zeros.
+    #[test]
+    fn counters_have_no_sign_or_leading_zeros() {
+        for halfmove in ["+3", "-0", "03", "00", " 3"] {
+            let fen = format!("4k3/8/8/8/8/8/8/4K3 w - - {halfmove} 1");
+            assert!(Position::from_fen(&fen).is_err(), "{fen:?}");
+        }
+        for (halfmove, fullmove) in [("+3", "1"), ("03", "1"), ("00", "1")] {
+            let fen = format!("4k3/8/8/8/8/8/8/4K3 w - - {halfmove} {fullmove}");
+            assert_eq!(
+                Position::from_fen(&fen),
+                Err(FenError::HalfmoveClock),
+                "{fen}"
+            );
+        }
+        for fullmove in ["+1", "01", "0", "65536"] {
+            let fen = format!("4k3/8/8/8/8/8/8/4K3 w - - 0 {fullmove}");
+            assert_eq!(
+                Position::from_fen(&fen),
+                Err(FenError::FullmoveNumber),
+                "{fen}"
+            );
+        }
+        assert!(Position::from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 65535").is_ok());
     }
 
     /// Every error has a message.

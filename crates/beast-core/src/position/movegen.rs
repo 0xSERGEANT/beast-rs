@@ -596,7 +596,8 @@ mod tests {
         #![proptest_config(crate::types::proptest::config())]
 
         /// Along random games every position keeps the invariants of the Position API: the
-        /// categories split its moves, FEN round-trips, the move queries agree with making the
+        /// categories split its moves, its FEN reads back as the same position and prints as the
+        /// same string (ADR 0019), the move queries agree with making the
         /// move, and taking every move back restores each earlier position bit for bit.
         #[test]
         fn random_games_keep_the_invariants((start, choices) in game()) {
@@ -604,23 +605,26 @@ mod tests {
             let mut before = Vec::new();
             for choice in choices {
                 assert_categories(&position);
-                prop_assert_eq!(Position::from_fen(&position.to_fen()), Ok(position.clone()));
+                let fen = position.to_fen();
+                let parsed = Position::from_fen(&fen);
+                prop_assert_eq!(parsed.as_ref().map(Position::to_fen), Ok(fen));
+                prop_assert_eq!(parsed, Ok(position.clone()));
                 let mut list = MoveList::new();
                 position.generate::<All>(&mut list);
                 let Some(mv) = list.iter().nth(choice % list.len().max(1)) else {
                     break;
                 };
                 let gives_check = position.gives_check(mv);
-                before.push((position.board.clone(), position.state, position.game_ply));
+                before.push((position.board.clone(), position.state, position.side));
                 position.make_move(mv);
                 prop_assert_eq!(position.in_check(), gives_check);
                 prop_assert_eq!(position.key(), position.compute_key());
             }
-            while let Some((board, state, game_ply)) = before.pop() {
+            while let Some((board, state, side)) = before.pop() {
                 position.unmake_move();
                 prop_assert_eq!(&position.board, &board);
                 prop_assert_eq!(position.state, state);
-                prop_assert_eq!(position.game_ply, game_ply);
+                prop_assert_eq!(position.side, side);
             }
             prop_assert_eq!(position.history.len(), 0);
         }

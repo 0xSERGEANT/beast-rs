@@ -47,8 +47,11 @@ struct StateInfo {
     /// The square a pawn may capture en passant on; set only when such a capture is legal
     /// (ADR 0015).
     en_passant: Option<Square>,
-    /// Plies since the last capture or pawn move.
+    /// Plies since the last capture or pawn move, saturating at `u16::MAX` (ADR 0019).
     halfmove_clock: u16,
+    /// The fullmove number: 1 at the start, increased after every move of Black, saturating at
+    /// `u16::MAX` so that every position prints a FEN that reads back (ADR 0019).
+    fullmove: u16,
     /// Plies since the last null move or since the start of the history.
     plies_from_null: u16,
     /// The enemy pieces giving check to the side to move.
@@ -74,9 +77,6 @@ pub struct Position {
     board: BoardState,
     /// The side to move.
     side: Color,
-    /// Plies since the start of the game: `2 * (fullmove number - 1)`, plus one when Black is to
-    /// move.
-    game_ply: u32,
     /// The state of the current position.
     state: StateInfo,
     /// The states of the earlier positions, oldest first; `make_move` pushes, `unmake_move` pops.
@@ -97,12 +97,12 @@ impl Position {
         Self {
             board,
             side,
-            game_ply: 2 * (u32::from(fullmove.max(1)) - 1) + side as u32,
             state: StateInfo {
                 key: 0,
                 castling,
                 en_passant,
                 halfmove_clock,
+                fullmove,
                 plies_from_null: 0,
                 checkers: Bitboard::EMPTY,
                 last_move: None,
@@ -300,8 +300,8 @@ impl Position {
     }
 
     /// The fullmove number: 1 at the start, increased after every Black move.
-    fn fullmove(&self) -> u16 {
-        u16::try_from(self.game_ply / 2 + 1).unwrap_or(u16::MAX)
+    const fn fullmove(&self) -> u16 {
+        self.state.fullmove
     }
 
     /// The square of the king of `c`. A position always has one king per side; on a board without
@@ -432,7 +432,7 @@ impl PartialEq for Position {
     fn eq(&self, other: &Self) -> bool {
         self.board == other.board
             && self.side == other.side
-            && self.game_ply == other.game_ply
+            && self.state.fullmove == other.state.fullmove
             && self.state.key == other.state.key
             && self.state.castling == other.state.castling
             && self.state.en_passant == other.state.en_passant

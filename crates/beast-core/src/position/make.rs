@@ -6,7 +6,7 @@
 use super::fen::castling_squares;
 use super::{Position, RIGHTS};
 use crate::bitboard::Bitboard;
-use crate::types::{CastlingRights, File, Move, MoveKind, Piece, PieceKind, Square};
+use crate::types::{CastlingRights, Color, File, Move, MoveKind, Piece, PieceKind, Square};
 use crate::zobrist;
 
 impl Position {
@@ -69,7 +69,9 @@ impl Position {
         state.castling = castling;
 
         self.side = !us;
-        self.game_ply += 1;
+        if us == Color::Black {
+            state.fullmove = state.fullmove.saturating_add(1);
+        }
         if piece.kind() == PieceKind::Pawn {
             state.halfmove_clock = 0;
             if from.rank().index().abs_diff(to.rank().index()) == 2 {
@@ -106,7 +108,6 @@ impl Position {
             .pop()
             .expect("make_move pushed the previous state");
         self.side = !self.side;
-        self.game_ply -= 1;
         let us = self.side;
         let (from, to) = (mv.from(), mv.to());
         // Invariant: make_move put the moved piece on the destination, and only it is there.
@@ -164,7 +165,6 @@ impl Position {
         self.history.push(self.state);
         self.state = state;
         self.side = !self.side;
-        self.game_ply += 1;
         debug_assert!(self.invariants_hold(), "the null move broke an invariant");
     }
 
@@ -184,7 +184,6 @@ impl Position {
             .pop()
             .expect("unmake_null must follow make_null");
         self.side = !self.side;
-        self.game_ply -= 1;
         debug_assert!(
             self.invariants_hold(),
             "taking back the null move broke an invariant"
@@ -260,16 +259,16 @@ mod tests {
         let mut position = position(start);
         let mut before = Vec::new();
         for (&mv, fen) in moves.iter().zip(fens) {
-            before.push((position.board.clone(), position.state, position.game_ply));
+            before.push((position.board.clone(), position.state, position.side));
             position.make_move(mv);
             assert_eq!(position.to_fen(), *fen, "after {mv}");
             assert_eq!(position.key(), self::position(fen).key(), "key after {mv}");
         }
-        while let Some((board, state, game_ply)) = before.pop() {
+        while let Some((board, state, side)) = before.pop() {
             position.unmake_move();
             assert_eq!(position.board, board);
             assert_eq!(position.state, state);
-            assert_eq!(position.game_ply, game_ply);
+            assert_eq!(position.side, side);
         }
         assert_eq!(position.history, []);
     }
