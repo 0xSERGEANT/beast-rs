@@ -189,8 +189,13 @@ impl MoveList {
     ///
     /// # Panics
     ///
-    /// If the list already holds [`MoveList::CAPACITY`] moves, which no legal position reaches.
+    /// If the list already holds [`MoveList::CAPACITY`] moves, which no valid position reaches
+    /// (ADR 0018).
     pub const fn push(&mut self, mv: Move) {
+        assert!(
+            self.len < Self::CAPACITY,
+            "MoveList is full: a valid position never has more than 256 moves"
+        );
         self.moves[self.len] = mv;
         self.len += 1;
     }

@@ -93,6 +93,7 @@ attack tables.
 | --- | --- |
 | `position.rs` | `Position` and `StateInfo`; board and attack queries, pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
 | `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
+| `position/rules.rs` | the rules of a valid position, checked in one place by `from_fen` and by the invariant check ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)) |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
 | `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `captured_piece` |
 | `position/see.rs` | `see_ge`: static exchange evaluation with x-rays ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md)) |
@@ -121,8 +122,14 @@ tests:
 
 - `make_move(m)` followed by `unmake_move()` restores the position bit for bit, key included.
 - The incrementally updated key equals the key computed from scratch.
-- The bitboards and the mailbox describe the same placement, and each side has one king.
-- The side that is not to move is never in check; `from_fen` rejects such positions.
+- The bitboards and the mailbox describe the same placement.
+- The position satisfies the rules of a valid position, in this order: one king per side, no pawn
+  on the first or eighth rank, at most eight pawns and extra pieces per side, the side not to move
+  not in check, castling rights with their king and rook in place, an en passant square behind a
+  pawn that has just made a double step
+  ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)). `from_fen` reports the first rule
+  broken, and the invariant check calls the same function, so no valid position overflows the
+  256 moves of a `MoveList`.
 - `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history.
 
 Besides the unit tests of each file, a proptest in `position/movegen.rs` plays random games from

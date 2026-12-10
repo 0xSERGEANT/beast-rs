@@ -3,13 +3,14 @@
 //! bitboards stay inside `beast-core`.
 //!
 //! The submodules split the work: `fen` reads and writes FEN, `make` applies and takes back moves,
-//! `movegen` generates legal moves by category, `see` evaluates exchanges, and `notation` reads
-//! moves in UCI and SAN notation.
+//! `movegen` generates legal moves by category, `see` evaluates exchanges, `notation` reads moves
+//! in UCI and SAN notation, and `rules` holds the rules every position satisfies.
 
 mod fen;
 mod make;
 mod movegen;
 mod notation;
+mod rules;
 mod see;
 
 use std::fmt;
@@ -83,10 +84,9 @@ pub struct Position {
 }
 
 impl Position {
-    /// A position with an empty history, its key and checkers computed from the placement.
-    ///
-    /// `en_passant` is kept only if a pawn of `side` can legally capture on it (ADR 0015).
-    fn from_parts(
+    /// A position with an empty history whose key and checkers are not computed yet: the parts
+    /// as given, for [`Position::check_rules`] and then [`Position::completed`].
+    fn assemble(
         board: BoardState,
         side: Color,
         castling: CastlingRights,
@@ -94,14 +94,14 @@ impl Position {
         halfmove_clock: u16,
         fullmove: u16,
     ) -> Self {
-        let mut position = Self {
+        Self {
             board,
             side,
             game_ply: 2 * (u32::from(fullmove.max(1)) - 1) + side as u32,
             state: StateInfo {
                 key: 0,
                 castling,
-                en_passant: None,
+                en_passant,
                 halfmove_clock,
                 plies_from_null: 0,
                 checkers: Bitboard::EMPTY,
@@ -109,11 +109,21 @@ impl Position {
                 captured: None,
             },
             history: Vec::new(),
-        };
-        position.state.en_passant = en_passant.filter(|&sq| position.en_passant_is_legal(sq));
-        position.state.key = position.compute_key();
-        position.state.checkers = position.compute_checkers();
-        position
+        }
+    }
+
+    /// The assembled position of a valid placement with its derived state: the en passant
+    /// square kept only if a pawn can legally capture on it (ADR 0015), and the key and checkers
+    /// computed from scratch.
+    fn completed(mut self) -> Self {
+        self.state.en_passant = self
+            .state
+            .en_passant
+            .filter(|&sq| self.en_passant_is_legal(sq));
+        self.state.key = self.compute_key();
+        self.state.checkers = self.compute_checkers();
+        debug_assert!(self.invariants_hold(), "{self:?} is not valid");
+        self
     }
 
     /// The side to move.
@@ -260,7 +270,9 @@ impl Position {
                 castling.remove(color, side);
             }
         }
-        Self::from_parts(
+        // The rules are symmetric under swapping the colors and flipping the board, so the mirror
+        // of a valid position is valid.
+        Self::assemble(
             board,
             !self.side,
             castling,
@@ -268,6 +280,7 @@ impl Position {
             self.state.halfmove_clock,
             self.fullmove(),
         )
+        .completed()
     }
 
     /// The game phase from the pieces left: knights and bishops weigh 1, rooks 2, queens 4, so
@@ -399,19 +412,18 @@ impl Position {
     }
 
     /// The invariants of section 7 of the design doc that a single position can show: the
-    /// bitboards agree with the mailbox, each side has one king, the stored key and checkers equal
-    /// the ones computed from scratch, and the side that is not to move is not in check. Checked
-    /// with `debug_assert!` after every change.
+    /// bitboards agree with the mailbox, the position satisfies the rules of ADR 0018, a stored
+    /// en passant square allows a legal capture (ADR 0015), and the stored key and checkers equal
+    /// the ones computed from scratch. Checked with `debug_assert!` after every change.
     fn invariants_hold(&self) -> bool {
-        let them = !self.side;
         self.board.is_consistent()
-            && self.board.pieces(Color::White, PieceKind::King).count() == 1
-            && self.board.pieces(Color::Black, PieceKind::King).count() == 1
+            && self.check_rules().is_ok()
+            && self
+                .state
+                .en_passant
+                .is_none_or(|sq| self.en_passant_is_legal(sq))
             && self.state.key == self.compute_key()
             && self.state.checkers == self.compute_checkers()
-            && (self.attackers(self.king(them), self.board.occupied())
-                & self.board.occupied_by(self.side))
-            .is_empty()
     }
 }
 

@@ -1,12 +1,11 @@
 //! Forsyth–Edwards Notation: [`Position::from_fen`], [`Position::to_fen`] and the starting
-//! position. Parsing accepts only legal positions, so every `Position` satisfies the invariants
-//! of the Position API.
+//! position. Parsing reads the six fields and then checks the rules of a valid position
+//! (ADR 0018), so every `Position` satisfies the invariants of the Position API.
 
 use std::error::Error;
 use std::fmt::{self, Write as _};
 
 use super::{Position, RIGHTS};
-use crate::bitboard::Bitboard;
 use crate::board_state::BoardState;
 use crate::types::{CastlingRights, Color, File, Piece, PieceKind, Rank, Side, Square};
 
@@ -22,7 +21,8 @@ const BACK_RANK: [PieceKind; 8] = [
     PieceKind::Rook,
 ];
 
-/// Why a string is not the FEN of a legal position.
+/// Why a string is not the FEN of a valid position: a malformed field, or a broken rule of
+/// ADR 0018. The rules are reported in the order of the ADR, after every field has parsed.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum FenError {
     /// The string does not have six fields separated by spaces.
@@ -45,6 +45,10 @@ pub enum FenError {
     Kings,
     /// A pawn stands on the first or the last rank.
     PawnOnBackRank,
+    /// A side has more pawns and extra pieces than its eight pawns allow: queens beyond one,
+    /// rooks and knights beyond two, and bishops beyond one on each square color each need a
+    /// promotion.
+    Material,
     /// The side that is not to move is in check.
     OpponentInCheck,
 }
@@ -61,6 +65,7 @@ impl fmt::Display for FenError {
             Self::FullmoveNumber => "fullmove number must be a number from 1 to 65535",
             Self::Kings => "each side must have exactly one king",
             Self::PawnOnBackRank => "pawns cannot stand on the first or the last rank",
+            Self::Material => "a side has more material than eight pawns and promotions allow",
             Self::OpponentInCheck => "the side not to move is in check",
         };
         f.write_str(message)
@@ -88,7 +93,7 @@ impl Position {
             );
             board.put(Square::from_coords(file, Rank::R8), black);
         }
-        Self::from_parts(board, Color::White, CastlingRights::ALL, None, 0, 1)
+        Self::assemble(board, Color::White, CastlingRights::ALL, None, 0, 1).completed()
     }
 
     /// Parses a position from FEN: placement, side to move, castling rights, en passant square,
@@ -99,9 +104,10 @@ impl Position {
     ///
     /// # Errors
     ///
-    /// A [`FenError`] if the string is malformed or describes an illegal position: a side without
-    /// exactly one king, a pawn on the first or last rank, castling rights without their king and
-    /// rook, or the side not to move in check.
+    /// A [`FenError`] if a field is malformed or the position breaks a rule of ADR 0018: a side
+    /// without exactly one king, a pawn on the first or last rank, more material than promotions
+    /// can give, the side not to move in check, castling rights without their king and rook, or an
+    /// en passant square that no double step has just passed.
     pub fn from_fen(fen: &str) -> Result<Self, FenError> {
         let fields: Vec<&str> = fen.split_ascii_whitespace().collect();
         let &[placement, side, castling, en_passant, halfmove, fullmove] = fields.as_slice() else {
@@ -113,17 +119,8 @@ impl Position {
             "b" => Color::Black,
             _ => return Err(FenError::SideToMove),
         };
-        for color in [Color::White, Color::Black] {
-            if board.pieces(color, PieceKind::King).count() != 1 {
-                return Err(FenError::Kings);
-            }
-        }
-        let back_ranks = Bitboard::rank(Rank::R1) | Bitboard::rank(Rank::R8);
-        if !(board.of_kind(PieceKind::Pawn) & back_ranks).is_empty() {
-            return Err(FenError::PawnOnBackRank);
-        }
-        let castling = parse_castling(castling, &board)?;
-        let en_passant = parse_en_passant(en_passant, side, &board)?;
+        let castling = parse_castling(castling)?;
+        let en_passant = parse_en_passant(en_passant)?;
         let halfmove = halfmove
             .parse::<u16>()
             .map_err(|_| FenError::HalfmoveClock)?;
@@ -132,16 +129,9 @@ impl Position {
             .ok()
             .filter(|&n| n >= 1)
             .ok_or(FenError::FullmoveNumber)?;
-        let position = Self::from_parts(board, side, castling, en_passant, halfmove, fullmove);
-        let them = !side;
-        let king = position.king(them);
-        if !(position.attackers(king, position.board.occupied()) & position.board.occupied_by(side))
-            .is_empty()
-        {
-            return Err(FenError::OpponentInCheck);
-        }
-        debug_assert!(position.invariants_hold());
-        Ok(position)
+        let position = Self::assemble(board, side, castling, en_passant, halfmove, fullmove);
+        position.check_rules()?;
+        Ok(position.completed())
     }
 
     /// The position in FEN. Castling rights are written in the order `KQkq`, and the en passant
@@ -288,9 +278,9 @@ fn parse_placement(placement: &str) -> Result<BoardState, FenError> {
     Ok(board)
 }
 
-/// Parses the castling field and checks that the king and rook of every right stand on their
-/// starting squares.
-fn parse_castling(field: &str, board: &BoardState) -> Result<CastlingRights, FenError> {
+/// Parses the castling field: `-`, or distinct letters of `KQkq`. Whether the king and rook of
+/// each right stand in place is a rule of ADR 0018, checked later.
+fn parse_castling(field: &str) -> Result<CastlingRights, FenError> {
     if field == "-" {
         return Ok(CastlingRights::NONE);
     }
@@ -307,26 +297,17 @@ fn parse_castling(field: &str, board: &BoardState) -> Result<CastlingRights, Fen
     }
     let mut rights = CastlingRights::ALL;
     for (&(color, side), named) in RIGHTS.iter().zip(named) {
-        let (king, rook) = castling_squares(color, side);
         if !named {
             rights.remove(color, side);
-        } else if board.piece_on(king) != Some(Piece::new(color, PieceKind::King))
-            || board.piece_on(rook) != Some(Piece::new(color, PieceKind::Rook))
-        {
-            return Err(FenError::Castling);
         }
     }
     Ok(rights)
 }
 
-/// Parses the en passant field: `-`, or the empty square a pawn of the side not to move has just
-/// passed with a double step from an empty square. Whether a capture on it is legal is decided
-/// later.
-fn parse_en_passant(
-    field: &str,
-    side: Color,
-    board: &BoardState,
-) -> Result<Option<Square>, FenError> {
+/// Parses the en passant field: `-` or a square name. Whether a double step has just passed the
+/// square is a rule of ADR 0018, and whether a capture on it is legal decides whether it is kept
+/// (ADR 0015); both are checked later.
+fn parse_en_passant(field: &str) -> Result<Option<Square>, FenError> {
     if field == "-" {
         return Ok(None);
     }
@@ -334,26 +315,14 @@ fn parse_en_passant(
     let (Some(file), Some(rank), None) = (chars.next(), chars.next(), chars.next()) else {
         return Err(FenError::EnPassant);
     };
-    let file = u8::try_from(u32::from(file).wrapping_sub(u32::from('a')))
-        .ok()
-        .and_then(File::from_index)
-        .ok_or(FenError::EnPassant)?;
-    // The rank letter of the square and the ranks of the square, the pawn and its origin.
-    let (letter, target_rank, pawn_rank, origin_rank) = match side {
-        Color::White => ('6', Rank::R6, Rank::R5, Rank::R7),
-        Color::Black => ('3', Rank::R3, Rank::R4, Rank::R2),
-    };
-    let target = Square::from_coords(file, target_rank);
-    let pawn = Square::from_coords(file, pawn_rank);
-    let origin = Square::from_coords(file, origin_rank);
-    if rank != letter
-        || board.piece_on(pawn) != Some(Piece::new(!side, PieceKind::Pawn))
-        || board.piece_on(target).is_some()
-        || board.piece_on(origin).is_some()
-    {
-        return Err(FenError::EnPassant);
+    let index =
+        |c: char, first: char| u8::try_from(u32::from(c).wrapping_sub(u32::from(first))).ok();
+    let file = index(file, 'a').and_then(File::from_index);
+    let rank = index(rank, '1').and_then(Rank::from_index);
+    match (file, rank) {
+        (Some(file), Some(rank)) => Ok(Some(Square::from_coords(file, rank))),
+        _ => Err(FenError::EnPassant),
     }
-    Ok(Some(target))
 }
 
 #[cfg(test)]
