@@ -100,9 +100,16 @@ attack tables.
 | `position/notation.rs` | `parse_uci_move`, `parse_san` and `MoveParseError` |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
-clock, fullmove number, checkers, the move and the captured piece) on `history`, and
-`unmake_move` pops it, so it takes no arguments and can only take back the last move. The key is updated incrementally. The
-en passant square is kept only when a capture on it is legal
+clock, fullmove number, checkers and the last change) on `history`, and `unmake_move` pops it, so
+it takes no arguments and can only take back the last move. The last change is one of three
+values: the position was set up, a null move, or a move with the piece it captured. Taking back a
+change of another kind, moving from a square without a piece of the side to move and a null move
+in check panic in every build; checks that cost a move generation stay `debug_assert!`, and
+`cargo xtask verify` also runs the tests of `beast-core` in a release build so the first kind is
+tested where `debug_assert!` is off
+([ADR 0021](docs/en/decisions/0021-undo-record-and-misuse-checks.md)). A null move changes neither
+move counter. The key is updated incrementally. The en passant square is kept only when a capture
+on it is legal
 ([ADR 0015](docs/en/decisions/0015-en-passant-square-only-when-capture-is-legal.md)), and
 `is_repetition` counts one repetition inside the search tree and two before its root
 ([ADR 0016](docs/en/decisions/0016-repetition-once-in-tree-twice-before-root.md)).

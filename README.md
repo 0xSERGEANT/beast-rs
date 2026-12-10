@@ -9,7 +9,7 @@ automatically on the first `cargo` command.
 
 | Command | What it does |
 | --- | --- |
-| `cargo xtask verify` | every project check: formatting, clippy with warnings denied, tests, rustdoc with warnings denied, `arch`, `docs` |
+| `cargo xtask verify` | every project check: formatting, clippy with warnings denied, tests, the tests of `beast-core` in a release build (where `debug_assert!` is off), rustdoc with warnings denied, `arch`, `docs` |
 | `cargo xtask arch` | compares workspace crates, their dependencies and types with [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `cargo xtask docs` | checks that `docs/ua/` and `docs/en/` mirror each other (same files; same headings per level, tables and code blocks) and that relative links in Markdown files resolve |
 | `cargo xtask perft-deep` | runs the depth 6 perft tests of `beast-core` in release mode; they are too slow for the debug build of the ordinary test run, which skips them |

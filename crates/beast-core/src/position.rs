@@ -35,6 +35,23 @@ const RIGHTS: [(Color, Side); 4] = [
     (Color::Black, Side::Queen),
 ];
 
+/// The last change that led to a position, which decides what may take it back (ADR 0021).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum LastChange {
+    /// The position was set up, by [`Position::startpos`], [`Position::from_fen`] or
+    /// [`Position::mirrored`]; nothing can be taken back.
+    Setup,
+    /// A null move, taken back by [`Position::unmake_null`].
+    Null,
+    /// A move, taken back by [`Position::unmake_move`].
+    Move {
+        /// The move played.
+        mv: Move,
+        /// The piece it captured, if any.
+        captured: Option<Piece>,
+    },
+}
+
 /// What a position knows beyond the placement and the side to move: the part that `make_move`
 /// cannot undo from the move alone, so every made move pushes the previous one on a stack
 /// (ADR 0005).
@@ -56,10 +73,8 @@ struct StateInfo {
     plies_from_null: u16,
     /// The enemy pieces giving check to the side to move.
     checkers: Bitboard,
-    /// The move that led to this position; `None` at the start and after a null move.
-    last_move: Option<Move>,
-    /// The piece `last_move` captured.
-    captured: Option<Piece>,
+    /// The change that led to this position.
+    last_change: LastChange,
 }
 
 /// A chess position with the history of the moves made since it was set up.
@@ -105,8 +120,7 @@ impl Position {
                 fullmove,
                 plies_from_null: 0,
                 checkers: Bitboard::EMPTY,
-                last_move: None,
-                captured: None,
+                last_change: LastChange::Setup,
             },
             history: Vec::new(),
         }

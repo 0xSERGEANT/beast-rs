@@ -110,6 +110,9 @@ impl Position {
     }
 
     /// Whether the legal move `mv` checks the opponent's king, directly or by uncovering a line.
+    ///
+    /// `mv` must be legal in this position; nothing is checked, and for any other move the answer
+    /// is unspecified (ADR 0021). [`Position::is_legal`] accepts any move.
     #[must_use]
     pub fn gives_check(&self, mv: Move) -> bool {
         let us = self.side;
@@ -160,12 +163,19 @@ impl Position {
 
     /// Whether `mv` captures a piece: en passant always does, castling never does, any other move
     /// does when its destination is occupied.
+    ///
+    /// `mv` must be legal in this position; nothing is checked, and for any other move the answer
+    /// is unspecified (ADR 0021): `e1d1` in the starting position counts as a capture.
+    /// [`Position::is_legal`] accepts any move.
     #[must_use]
     pub fn is_capture(&self, mv: Move) -> bool {
         self.captured_piece(mv).is_some()
     }
 
     /// The kind of the piece `mv` captures, if any.
+    ///
+    /// `mv` must be legal in this position; nothing is checked, and for any other move the answer
+    /// is unspecified (ADR 0021). [`Position::is_legal`] accepts any move.
     #[must_use]
     pub fn captured_piece(&self, mv: Move) -> Option<PieceKind> {
         match mv.kind() {
@@ -372,6 +382,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::position::LastChange;
     use crate::types::Square;
 
     /// Positions with every kind of move: the starting position, Kiwipete, positions 3 to 6 of
@@ -560,11 +571,10 @@ mod tests {
                 let captured = position.captured_piece(mv);
                 position.make_move(mv);
                 assert_eq!(position.in_check(), gives_check, "{mv} in {fen}");
-                assert_eq!(
-                    position.state.captured.map(Piece::kind),
-                    captured,
-                    "{mv} in {fen}"
-                );
+                let LastChange::Move { captured: made, .. } = position.state.last_change else {
+                    panic!("make_move({mv}) did not record a move in {fen}");
+                };
+                assert_eq!(made.map(Piece::kind), captured, "{mv} in {fen}");
                 position.unmake_move();
             }
         }

@@ -18,7 +18,7 @@ Commands:
   arch        check workspace crates, their dependencies and types against ARCHITECTURE.md
   docs        check that docs/ua and docs/en mirror each other and links resolve
   perft-deep  run the depth 6 perft tests of beast-core in release mode
-  verify      run every check: fmt, clippy, test, rustdoc, arch, docs";
+  verify      run every check: fmt, clippy, test, release test, rustdoc, arch, docs";
 
 fn main() -> ExitCode {
     match run() {

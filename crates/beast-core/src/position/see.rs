@@ -26,6 +26,9 @@ impl Position {
     /// Either side may stop capturing when going on would lose material. Pieces pinned to their
     /// king do not take part while their pinner is on the board. Castling, en passant and
     /// promotions count as an exchange worth 0.
+    ///
+    /// `mv` must be legal in this position; nothing is checked, and for any other move the answer
+    /// is unspecified (ADR 0021). [`Position::is_legal`] accepts any move.
     #[must_use]
     pub fn see_ge(&self, mv: Move, threshold: i32) -> bool {
         if mv.kind() != MoveKind::Normal {
