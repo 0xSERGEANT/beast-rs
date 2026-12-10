@@ -25,7 +25,11 @@ nothing in it knows how the board is stored. One file per concept: `color.rs`, `
 `TaperedScore`), `depth.rs` (`Depth`, `Ply`).
 
 Tests live next to the code, in a `#[cfg(test)] mod tests` at the end of each file. Property tests
-use proptest with the fixed seed from `proptest.rs`, so every run checks the same cases.
+take their configuration from `proptest.rs`: a fixed seed, so every ordinary run checks the same
+cases, unless `PROPTEST_RNG_SEED` names another, and no `proptest-regressions` files; a case a
+property test finds becomes a named unit test
+([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)).
+`cargo xtask proptest-random` runs them with a new seed and prints it first.
 That `Depth` and `Ply` do not mix is a `compile_fail` doctest on `Depth`.
 
 Invariants:
@@ -70,7 +74,7 @@ and compare the included tables with a fresh generation.
 
 `attacks::reference` shares no code with the generator, so it checks the tables independently: the
 `attacks` tests compare the leaper tables with it on every square and the magic lookups on the empty
-board, the full board and random occupancies from proptest with a fixed seed. The `reference`
+board, the full board and random occupancies from proptest. The `reference`
 feature of `beast-core` compiles the module outside tests as well.
 
 Invariants:

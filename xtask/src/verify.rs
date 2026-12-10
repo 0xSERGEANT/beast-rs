@@ -51,6 +51,11 @@ pub(crate) fn cargo(root: &Path, args: &[&str]) -> Result<()> {
     run_cargo(root, args, None)
 }
 
+/// Runs `cargo` with `args` in `root` and one extra environment variable.
+pub(crate) fn cargo_with_env(root: &Path, args: &[&str], env: (&str, &str)) -> Result<()> {
+    run_cargo(root, args, Some(env))
+}
+
 /// Runs `cargo` with `args` in `root`, optionally with one extra environment variable. Uses the
 /// cargo binary that started xtask, so every step runs on the toolchain pinned in
 /// `rust-toolchain.toml`.

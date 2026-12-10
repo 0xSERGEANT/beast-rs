@@ -25,6 +25,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask verify
 
+  proptest-random:
+    name: cargo xtask proptest-random
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask proptest-random
+
   perft-deep:
     name: cargo xtask perft-deep
     runs-on: ubuntu-latest
