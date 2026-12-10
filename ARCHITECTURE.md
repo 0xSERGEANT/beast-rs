@@ -41,7 +41,10 @@ Invariants:
 - `SquareSet` keeps its `u64` private; only `beast-core` can create one from raw bits
   (`from_bits` and `bits` are `pub(crate)`,
   [ADR 0002](docs/en/decisions/0002-square-set-and-opaque-zobrist-key.md)).
-- Every `u16` decodes to a valid `Move`.
+- Every `u16` decodes to a valid `Move`, and `Move::from_bits`/`Move::bits` keep all 16 bits.
+  Equality compares the bits, and every constructor writes 0 into the bits its kind does not use,
+  so a move with stray promotion bits is never legal
+  ([ADR 0025](docs/en/decisions/0025-move-equality-by-bits.md)).
 - `Ply` is at most `Ply::MAX` (255), so mate scores are `32 000 - ply` and every `Score` fits in an
   `i16`.
 - `Depth` and `Ply` are separate types, so remaining depth and distance from the root do not mix

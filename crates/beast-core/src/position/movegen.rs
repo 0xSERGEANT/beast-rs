@@ -383,7 +383,6 @@ mod tests {
 
     use super::*;
     use crate::position::LastChange;
-    use crate::types::Square;
 
     /// Positions with every kind of move: the starting position, Kiwipete, positions 3 to 6 of
     /// the Chess Programming Wiki perft page, a position in check, one in double check, and one
@@ -421,27 +420,10 @@ mod tests {
             .unwrap_or_else(|err| panic!("{uci} in {position:?}: {err}"))
     }
 
-    /// Every move value the generator could produce: each pair of squares with each kind and each
-    /// promotion piece.
-    fn every_move() -> Vec<Move> {
-        let squares: Vec<Square> = (0..64).filter_map(Square::from_index).collect();
-        let mut all = Vec::new();
-        for &from in &squares {
-            for &to in &squares {
-                all.push(Move::new(from, to));
-                all.push(Move::new_en_passant(from, to));
-                all.push(Move::new_castling(from, to));
-                for kind in [
-                    PieceKind::Knight,
-                    PieceKind::Bishop,
-                    PieceKind::Rook,
-                    PieceKind::Queen,
-                ] {
-                    all.extend(Move::new_promotion(from, to, kind));
-                }
-            }
-        }
-        all
+    /// Every value of [`Move`]: all 65,536 bit patterns, including moves with stray promotion bits
+    /// that no constructor builds (ADR 0025).
+    fn every_move() -> impl Iterator<Item = Move> {
+        (0..=u16::MAX).map(Move::from_bits)
     }
 
     /// Asserts what ADR 0017 promises for `position`: `Captures` and `Quiets` do not overlap and
@@ -546,19 +528,30 @@ mod tests {
         );
     }
 
-    /// `is_legal` accepts exactly the generated moves among every possible move value.
+    /// `is_legal` accepts exactly the generated moves among every possible move value, so a legal
+    /// move with stray promotion bits is rejected.
     #[test]
     fn is_legal_matches_the_generator() {
-        let candidates = every_move();
         for fen in POSITIONS {
             let position = position(fen);
-            let legal: HashSet<Move> = candidates
-                .iter()
-                .copied()
-                .filter(|&mv| position.is_legal(mv))
-                .collect();
+            let legal: HashSet<Move> = every_move().filter(|&mv| position.is_legal(mv)).collect();
             assert_eq!(legal, moves::<All>(&position), "{fen}");
         }
+    }
+
+    /// A legal move with stray promotion bits decodes to the same fields but is not legal
+    /// (ADR 0025).
+    #[test]
+    fn stray_promotion_bits_make_a_move_illegal() {
+        let position = Position::startpos();
+        let mv = uci(&position, "e2e4");
+        let stray = Move::from_bits(mv.bits() | 0b11 << 14);
+        assert_eq!(
+            (stray.from(), stray.to(), stray.kind()),
+            (mv.from(), mv.to(), mv.kind())
+        );
+        assert!(position.is_legal(mv));
+        assert!(!position.is_legal(stray));
     }
 
     /// `gives_check`, `is_capture` and `captured_piece` agree with what making the move does.
