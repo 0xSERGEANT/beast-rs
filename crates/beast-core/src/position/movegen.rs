@@ -621,7 +621,7 @@ mod tests {
                 before.push((position.board.clone(), position.state, position.side));
                 position.make_move(mv);
                 prop_assert_eq!(position.in_check(), gives_check);
-                prop_assert_eq!(position.key(), position.compute_key());
+                prop_assert_eq!(position.key().get(), position.compute_key());
             }
             while let Some((board, state, side)) = before.pop() {
                 position.unmake_move();

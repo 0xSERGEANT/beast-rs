@@ -22,7 +22,9 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 nothing in it knows how the board is stored. One file per concept: `color.rs`, `piece.rs`,
 `square.rs` (`Square`, `File`, `Rank`), `square_set.rs`, `moves.rs` (`Move`, `MoveKind`,
 `MoveList`), `castling.rs` (`CastlingRights`, `Side`), `score.rs`, `tapered.rs` (`Phase`,
-`TaperedScore`), `depth.rs` (`Depth`, `Ply`).
+`TaperedScore`), `depth.rs` (`Depth`, `Ply`), `key.rs` (`Key`, the Zobrist key that only
+`beast-core` builds and that reads back as bits through `get`;
+[ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
 
 Tests live next to the code, in a `#[cfg(test)] mod tests` at the end of each file. Property tests
 take their configuration from `proptest.rs`: a fixed seed, so every ordinary run checks the same
@@ -41,6 +43,8 @@ Invariants:
 - `SquareSet` keeps its `u64` private; only `beast-core` can create one from raw bits
   (`from_bits` and `bits` are `pub(crate)`,
   [ADR 0002](docs/en/decisions/0002-square-set-and-opaque-zobrist-key.md)).
+- `Key` keeps its `u64` private as well: only `beast-core` creates one, and `Key::get` reads the
+  bits back ([ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
 - Every `u16` decodes to a valid `Move`, and `Move::from_bits`/`Move::bits` keep all 16 bits.
   Equality compares the bits, and every constructor writes 0 into the bits its kind does not use,
   so a move with stray promotion bits is never legal
@@ -92,7 +96,7 @@ Invariants:
 
 `beast_core::position::Position` is the only boundary between the chess rules and the layers
 above. Everything they learn about a position comes through its methods, in layer 0 types:
-`Square`, `Piece`, `SquareSet`, `CastlingRights`, `Phase`, and the key as an opaque `u64`. The
+`Square`, `Piece`, `SquareSet`, `CastlingRights`, `Phase`, and the key as an opaque `Key`. The
 fields of `Position` are private, so nothing above `beast-core` reaches `BoardState`, bitboards or
 attack tables.
 

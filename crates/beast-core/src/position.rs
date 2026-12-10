@@ -23,7 +23,7 @@ use crate::attacks;
 use crate::bitboard::Bitboard;
 use crate::board_state::BoardState;
 use crate::types::{
-    CastlingRights, Color, Move, Phase, Piece, PieceKind, Ply, Side, Square, SquareSet,
+    CastlingRights, Color, Key, Move, Phase, Piece, PieceKind, Ply, Side, Square, SquareSet,
 };
 use crate::zobrist;
 
@@ -177,10 +177,10 @@ impl Position {
     }
 
     /// The Zobrist key of the position: equal positions have equal keys. Opaque, for the
-    /// transposition table and repetition detection only (ADR 0002).
+    /// transposition table and repetition detection only (ADR 0024).
     #[must_use]
-    pub const fn key(&self) -> u64 {
-        self.state.key
+    pub const fn key(&self) -> Key {
+        Key::new(self.state.key)
     }
 
     /// The squares the piece on `sq` attacks, through the current occupancy; empty when `sq` is
@@ -572,6 +572,23 @@ mod tests {
         let check = position("4k3/8/8/8/1b6/8/8/4K2r w - - 0 1");
         assert!(check.in_check());
         assert_eq!(check.checkers(), set(&["b4", "h1"]));
+    }
+
+    /// `key` returns the bits the position keeps; equal positions, and the same placement reached
+    /// by another order of moves, give equal keys, and a different position a different key
+    /// (ADR 0024).
+    #[test]
+    fn keys() {
+        let start = Position::startpos();
+        assert_eq!(start.key().get(), start.state.key);
+        assert_eq!(start.key().get(), start.compute_key());
+        assert_eq!(position(&start.to_fen()).key(), start.key());
+
+        let mut shuffled = Position::startpos();
+        play(&mut shuffled, &["g1f3", "g8f6", "f3g1", "f6g8"]);
+        assert_eq!(shuffled.key(), start.key());
+        play(&mut shuffled, &["e2e4"]);
+        assert_ne!(shuffled.key(), start.key());
     }
 
     /// A repetition in the tree counts the first time, one before the root only the second time
