@@ -1,7 +1,6 @@
 ---
 status: accepted
 date: 2026-10-20
-decision-makers: 0xSERGEANT
 ---
 
 # Кодування `Move` у 16 біт

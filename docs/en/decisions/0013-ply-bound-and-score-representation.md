@@ -1,7 +1,6 @@
 ---
 status: accepted
 date: 2026-10-20
-decision-makers: 0xSERGEANT
 ---
 
 # `Ply` bound and `Score` representation

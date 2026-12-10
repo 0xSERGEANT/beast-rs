@@ -1,7 +1,6 @@
 ---
 status: "{proposed | rejected | accepted | deprecated | superseded by NNNN}"
 date: {YYYY-MM-DD, дата останньої зміни рішення}
-decision-makers: {усі, хто брав участь у рішенні}
 ---
 
 # {коротка назва, що відображає розв'язану проблему і знайдене рішення}

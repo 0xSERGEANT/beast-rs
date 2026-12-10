@@ -1,7 +1,6 @@
 ---
 status: accepted
-date: 2026-10-10
-decision-makers: 0xSERGEANT
+date: 2026-12-10
 ---
 
 # `SquareSet` and an opaque Zobrist key instead of public bitboards
@@ -29,6 +28,10 @@ these capabilities without exposing the board representation?
 
 Chosen option: "An opaque `SquareSet` type and the Zobrist key as an opaque `u64`", because it
 preserves the speed of bitboards without exposing them.
+
+On 2026-12-10 the key part of this decision was replaced by
+[ADR 0024](0024-zobrist-key-newtype.md): the key is a `Key` newtype instead of a plain `u64`. The
+`SquareSet` part stays.
 
 ### Consequences
 

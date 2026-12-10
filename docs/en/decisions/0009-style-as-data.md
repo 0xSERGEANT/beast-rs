@@ -1,7 +1,6 @@
 ---
 status: accepted
 date: 2026-10-10
-decision-makers: 0xSERGEANT
 ---
 
 # Style as data: `StyleProfile` and `SearchPolicy`

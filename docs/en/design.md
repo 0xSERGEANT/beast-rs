@@ -2,8 +2,6 @@
 
 Status: Accepted
 
-Oct 10, 2026 · Yaroslav Krynytskyi · IM-44
-
 ## 1. Context and Goals
 
 The project is a UCI chess engine written in Rust with a configurable playing style, ranging from classical and materialistic to aggressive, where initiative and the attack on the king outweigh material.
@@ -528,3 +526,9 @@ Layer boundaries are also natural testing points: everything above a boundary is
 ## 14. Changes after approval
 
 - `Ply` is limited to `0..=255`, so every `Score` fits in an `i16` ([ADR 0013](decisions/0013-ply-bound-and-score-representation.md)).
+- A position is valid when it satisfies the rules of [ADR 0018](decisions/0018-valid-position-rules.md): one king per side, no pawn on the first or eighth rank, at most eight pawns and extra pieces per side, the side not to move not in check, castling rights and the en passant square consistent with the board. `from_fen` and the invariant check apply the same rules.
+- `from_fen` accepts exactly the FEN that `to_fen` prints, and both move counters saturate at 65535, so `from_fen(to_fen(p)) == p` holds for every position; the UCI layer repairs nonstandard FENs from GUIs before calling `from_fen` ([ADR 0019](decisions/0019-canonical-fen-and-saturating-counters.md)).
+- A wrong pair of make and unmake, a move that does not start on a piece of the side to move, and a null move in check panic in every build, not only through `debug_assert!`; a null move changes neither move counter ([ADR 0021](decisions/0021-undo-record-and-misuse-checks.md)).
+- The Position API gains `is_capture_stage(&self, mv: Move) -> bool`, true exactly for the moves of `generate::<Captures>` ([ADR 0023](decisions/0023-captures-category-and-capture-stage.md)).
+- `key()` returns the `Key` newtype instead of `u64` ([ADR 0024](decisions/0024-zobrist-key-newtype.md)).
+- The engine follows the FIDE Laws of Chess in force from 1 January 2023, the PGN standard of 12 March 1994, and the UCI description of April 2006 ([ADR 0027](decisions/0027-reference-standards.md)).
