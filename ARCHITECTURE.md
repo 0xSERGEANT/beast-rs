@@ -107,7 +107,7 @@ attack tables.
 | `position/rules.rs` | the rules of a valid position, checked in one place by `from_fen` and by the invariant check ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)) |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
 | `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `is_capture_stage` ([ADR 0023](docs/en/decisions/0023-captures-category-and-capture-stage.md)), `captured_piece` |
-| `position/see.rs` | `see_ge`: static exchange evaluation with x-rays ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md)) |
+| `position/see.rs` | `see_ge`: static exchange evaluation with x-rays and pins per side ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md), [ADR 0022](docs/en/decisions/0022-see-contract.md)); its tests compare it with a slow exchange that plays each capture with `make_move` |
 | `position/notation.rs` | `parse_uci_move`, `parse_san` with the strict SAN grammar of PGN, and `MoveParseError` ([ADR 0020](docs/en/decisions/0020-strict-move-notation.md)) |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
