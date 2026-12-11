@@ -1,7 +1,6 @@
 ---
 status: accepted
 date: 2026-10-10
-decision-makers: 0xSERGEANT
 ---
 
 # Make/unmake with a `StateInfo` stack instead of copy-make

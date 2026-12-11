@@ -1,6 +1,7 @@
 //! Moves packed into 16 bits: origin (bits 0–5), destination (6–11), `MoveKind` (12–13) and
-//! promotion piece (14–15: knight, bishop, rook, queen). Every `u16` decodes to a valid move, and
-//! castling is encoded as the king's move (e1g1). `MoveList` holds up to 256 moves in a fixed array
+//! promotion piece (14–15: knight, bishop, rook, queen). Every `u16` decodes to a valid move,
+//! equality compares the 16 bits, and every constructor writes 0 into the bits its kind does not
+//! use (ADR 0025). Castling is encoded as the king's move (e1g1). `MoveList` holds up to 256 moves in a fixed array
 //! without heap allocation; a legal position has at most 218. Encoding, decoding and the list
 //! operations are `const`.
 
@@ -58,6 +59,12 @@ const PROMOTION_LETTERS: [char; 4] = ['n', 'b', 'r', 'q'];
 ///
 /// Every bit pattern decodes to a valid move, so no `Move` value is malformed. Whether a move is
 /// legal depends on the position, not on this type.
+///
+/// Equality and hashing compare the 16 bits (ADR 0025). The constructors write 0 into the bits
+/// that their kind does not use, so every move they build has one encoding. A value made with
+/// [`Move::from_bits`] can have stray promotion bits on a move of another kind: it decodes to the
+/// same fields as the constructed move but is not equal to it, and no position holds it as a legal
+/// move.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 #[repr(transparent)]
 pub struct Move(u16);
@@ -95,7 +102,21 @@ impl Move {
         Some(Self::pack(from, to, MoveKind::Promotion, code))
     }
 
-    /// Packs the fields into the layout described on [`Move`].
+    /// The move with exactly these 16 bits, in the layout described on [`Move`]; the inverse of
+    /// [`Move::bits`], for storing a move as a `u16` and reading it back.
+    #[must_use]
+    pub const fn from_bits(bits: u16) -> Self {
+        Self(bits)
+    }
+
+    /// The 16 bits of the move, in the layout described on [`Move`].
+    #[must_use]
+    pub const fn bits(self) -> u16 {
+        self.0
+    }
+
+    /// Packs the fields into the layout described on [`Move`]; the promotion code is 0 unless the
+    /// kind is a promotion.
     const fn pack(from: Square, to: Square, kind: MoveKind, promotion: u16) -> Self {
         Self(from.index() as u16 | (to.index() as u16) << 6 | (kind as u16) << 12 | promotion << 14)
     }
@@ -189,8 +210,13 @@ impl MoveList {
     ///
     /// # Panics
     ///
-    /// If the list already holds [`MoveList::CAPACITY`] moves, which no legal position reaches.
+    /// If the list already holds [`MoveList::CAPACITY`] moves, which no valid position reaches
+    /// (ADR 0018).
     pub const fn push(&mut self, mv: Move) {
+        assert!(
+            self.len < Self::CAPACITY,
+            "MoveList is full: a valid position never has more than 256 moves"
+        );
         self.moves[self.len] = mv;
         self.len += 1;
     }
@@ -288,6 +314,39 @@ mod tests {
             }
         }
         moves
+    }
+
+    /// Every constructor writes 0 into the promotion bits unless it builds a promotion (ADR 0025).
+    #[test]
+    fn constructors_leave_unused_bits_zero() {
+        for (mv, .., kind, _) in every_move() {
+            if kind != MoveKind::Promotion {
+                assert_eq!(mv.bits() >> 14, 0, "{mv:?}");
+            }
+        }
+    }
+
+    /// The raw conversion keeps all 16 bits, in both directions.
+    #[test]
+    fn raw_bits_round_trip() {
+        for bits in 0..=u16::MAX {
+            assert_eq!(Move::from_bits(bits).bits(), bits);
+        }
+        let mv = Move::new(sq(File::E, Rank::R2), sq(File::E, Rank::R4));
+        assert_eq!(Move::from_bits(mv.bits()), mv);
+    }
+
+    /// Stray promotion bits on a move of another kind decode to the same fields, but equality
+    /// compares bits, so the two values differ.
+    #[test]
+    fn equality_compares_bits() {
+        let plain = Move::from_bits(0);
+        let stray = Move::from_bits(1 << 14);
+        assert_eq!(
+            (plain.from(), plain.to(), plain.kind(), plain.promotion()),
+            (stray.from(), stray.to(), stray.kind(), stray.promotion())
+        );
+        assert_ne!(plain, stray);
     }
 
     /// Encoding and decoding give back the same origin, destination, kind and promotion piece.

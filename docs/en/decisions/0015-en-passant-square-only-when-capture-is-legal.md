@@ -1,7 +1,6 @@
 ---
 status: accepted
 date: 2026-11-23
-decision-makers: 0xSERGEANT
 ---
 
 # The en passant square is kept only when the capture is legal

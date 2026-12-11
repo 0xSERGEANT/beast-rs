@@ -1,6 +1,7 @@
-//! Reading moves in text: [`Position::parse_uci_move`] for the long algebraic notation of UCI
-//! (`e2e4`, `e7e8q`) and [`Position::parse_san`] for Standard Algebraic Notation from PGN (`Nf3`,
-//! `exd5`, `O-O`, `e8=Q+`). Both return only legal moves of the position.
+//! Reading moves in text: [`Position::parse_uci_move`] for the long algebraic notation of the UCI
+//! description of April 2006 (`e2e4`, `e7e8q`) and [`Position::parse_san`] for Standard Algebraic
+//! Notation as section 8.2.3 of the PGN standard of 12 March 1994 defines it (`Nf3`, `exd5`,
+//! `O-O`, `e8=Q+`), the editions of ADR 0027. Both return only legal moves of the position.
 
 use std::error::Error;
 use std::fmt;
@@ -9,6 +10,9 @@ use super::{All, Position};
 use crate::types::{File, Move, MoveKind, MoveList, Piece, PieceKind, Rank, Square};
 
 /// Why a string is not a legal move of the position.
+///
+/// The enum is exhaustive on purpose (ADR 0020): a new variant breaks the build of every `match`
+/// that does not handle it, which inside the workspace lists every place to update.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum MoveParseError {
     /// The string is not a move in the expected notation.
@@ -31,9 +35,17 @@ impl fmt::Display for MoveParseError {
 
 impl Error for MoveParseError {}
 
+/// The annotations SAN may end with, longest first so that `!!` is not read as `!`.
+const ANNOTATIONS: [&str; 6] = ["!!", "??", "!?", "?!", "!", "?"];
+
 impl Position {
-    /// Reads a move in the long algebraic notation of UCI: origin, destination and, for a
-    /// promotion, the lowercase piece letter (`e2e4`, `e1g1` for castling, `e7e8q`).
+    /// Reads a move in the long algebraic notation of the UCI description of April 2006
+    /// (ADR 0027): origin, destination and, for a promotion, the lowercase piece letter (`e2e4`,
+    /// `e1g1` for castling, `e7e8q`).
+    ///
+    /// The null move `0000` is not a move of the position and is a syntax error; castling written
+    /// as the king taking its own rook (`e1h1`) is illegal, as any other king move onto its own
+    /// piece (ADR 0020).
     ///
     /// # Errors
     ///
@@ -54,20 +66,29 @@ impl Position {
             .ok_or(MoveParseError::Illegal)
     }
 
-    /// Reads a move in Standard Algebraic Notation, as PGN writes it: `e4`, `exd5`, `Nbd7`,
-    /// `R1e2`, `Qh4xe1`, `e8=Q`, `O-O`, `O-O-O`. Check and annotation marks (`+`, `#`, `!`, `?`)
-    /// are ignored, `0-0` is accepted for castling, and the `=` of a promotion may be left out.
+    /// Reads a move in Standard Algebraic Notation, exactly as section 8.2.3 of the PGN standard
+    /// of 12 March 1994 defines it (ADR 0020, ADR 0027):
+    ///
+    /// * castling as `O-O` or `O-O-O`, with the letter O;
+    /// * a pawn move as its destination (`e4`), a pawn capture as the origin file, `x` and the
+    ///   destination (`exd5`), and a promotion with `=` and the piece letter (`e8=Q`, `dxe8=N`);
+    /// * a piece move as the piece letter, an optional origin file, rank or square, `x` exactly
+    ///   when the move captures, and the destination (`Nf3`, `Nbd7`, `R1e2`, `Qh4xe1`);
+    /// * then an optional `+` or `#` and an optional annotation `!`, `?`, `!!`, `??`, `!?` or
+    ///   `?!`, which are not checked against the position.
     ///
     /// # Errors
     ///
-    /// [`MoveParseError::Syntax`] if the string is not SAN, [`MoveParseError::Illegal`] if no
-    /// legal move matches it, [`MoveParseError::Ambiguous`] if several do.
+    /// [`MoveParseError::Syntax`] if the string is outside this grammar,
+    /// [`MoveParseError::Illegal`] if it names no legal move, a capture mark onto an empty square
+    /// and a missing one before a capture included, [`MoveParseError::Ambiguous`] if it names
+    /// several.
     pub fn parse_san(&self, s: &str) -> Result<Move, MoveParseError> {
-        let san = s.trim_end_matches(['+', '#', '!', '?']);
+        let san = strip_marks(s).ok_or(MoveParseError::Syntax)?;
         let moves = self.legal_moves();
         if let Some(side_file) = match san {
-            "O-O" | "0-0" => Some(File::G),
-            "O-O-O" | "0-0-0" => Some(File::C),
+            "O-O" => Some(File::G),
+            "O-O-O" => Some(File::C),
             _ => None,
         } {
             return moves
@@ -75,7 +96,7 @@ impl Position {
                 .find(|mv| mv.kind() == MoveKind::Castling && mv.to().file() == side_file)
                 .ok_or(MoveParseError::Illegal);
         }
-        let pattern = SanPattern::parse(san).ok_or(MoveParseError::Syntax)?;
+        let pattern = SanPattern::parse(san.as_bytes()).ok_or(MoveParseError::Syntax)?;
         let mut matching = moves.iter().filter(|&mv| pattern.matches(self, mv));
         match (matching.next(), matching.next()) {
             (Some(mv), None) => Ok(mv),
@@ -92,14 +113,27 @@ impl Position {
     }
 }
 
+/// The move part of a SAN string: without one optional annotation and then one optional `+` or
+/// `#`; `None` if more marks are left, or they come in another order.
+fn strip_marks(san: &str) -> Option<&str> {
+    let san = ANNOTATIONS
+        .iter()
+        .find_map(|annotation| san.strip_suffix(annotation))
+        .unwrap_or(san);
+    let san = san.strip_suffix(['+', '#']).unwrap_or(san);
+    (!san.ends_with(['+', '#', '!', '?'])).then_some(san)
+}
+
 /// A SAN move other than castling, taken apart.
 struct SanPattern {
     /// The kind of the moving piece; [`PieceKind::Pawn`] when SAN names none.
     piece: PieceKind,
-    /// The origin file, if SAN gives it to disambiguate (or, for a pawn capture, always).
+    /// The origin file: given to disambiguate a piece move, and always for a pawn capture.
     from_file: Option<File>,
-    /// The origin rank, if SAN gives it to disambiguate.
+    /// The origin rank, if SAN gives it to disambiguate a piece move.
     from_rank: Option<Rank>,
+    /// Whether SAN marks the move as a capture with `x`.
+    capture: bool,
     /// The destination square.
     to: Square,
     /// The promotion piece, if any.
@@ -107,57 +141,73 @@ struct SanPattern {
 }
 
 impl SanPattern {
-    /// Takes apart `[piece][file][rank][x]square[=promotion]`; `None` if `san` does not have that
-    /// shape.
-    fn parse(san: &str) -> Option<Self> {
-        let mut bytes = san.as_bytes();
-        let piece = match bytes.first() {
-            Some(&letter) if letter.is_ascii_uppercase() => {
-                bytes = &bytes[1..];
-                Some(piece_kind(letter)?).filter(|&kind| kind != PieceKind::Pawn)?
-            }
-            _ => PieceKind::Pawn,
+    /// Takes apart a pawn move (`e4`, `exd5`, `e8=Q`) or a piece move (`Nbd7`, `Qh4xe1`); `None`
+    /// if `san` is neither.
+    fn parse(san: &[u8]) -> Option<Self> {
+        match *san.first()? {
+            b'a'..=b'h' => Self::parse_pawn(san),
+            letter => Self::parse_piece(letter, &san[1..]),
+        }
+    }
+
+    /// `[file x] square [= piece]`.
+    fn parse_pawn(san: &[u8]) -> Option<Self> {
+        let (from_file, rest) = match *san {
+            [file, b'x', ref rest @ ..] => (Some(file_of(file)?), rest),
+            ref rest => (None, rest),
         };
-        let mut promotion = None;
-        if let Some((&last, rest)) = bytes.split_last()
-            && last.is_ascii_uppercase()
-        {
-            promotion = Some(
-                piece_kind(last)
-                    .filter(|&kind| !matches!(kind, PieceKind::Pawn | PieceKind::King))?,
-            );
-            bytes = rest.strip_suffix(b"=").unwrap_or(rest);
-        }
-        let split = bytes.len().checked_sub(2)?;
-        let (prefix, destination) = bytes.split_at(split);
-        let to = square(destination)?;
-        let prefix = prefix.strip_suffix(b"x").unwrap_or(prefix);
-        let (mut from_file, mut from_rank) = (None, None);
-        for &c in prefix {
-            match c {
-                b'a'..=b'h' if from_file.is_none() && from_rank.is_none() => {
-                    from_file = File::from_index(c - b'a');
-                }
-                b'1'..=b'8' if from_rank.is_none() => from_rank = Rank::from_index(c - b'1'),
-                _ => return None,
-            }
-        }
-        (promotion.is_none() || piece == PieceKind::Pawn).then_some(Self {
-            piece,
+        let (to, promotion) = match *rest {
+            [file, rank] => (square(&[file, rank])?, None),
+            [file, rank, b'=', letter] => (
+                square(&[file, rank])?,
+                Some(piece_of(letter).filter(|&kind| kind != PieceKind::King)?),
+            ),
+            _ => return None,
+        };
+        Some(Self {
+            piece: PieceKind::Pawn,
             from_file,
-            from_rank,
+            from_rank: None,
+            capture: from_file.is_some(),
             to,
             promotion,
         })
     }
 
-    /// Whether the legal move `mv` of `position` fits the pattern. Castling never fits: SAN writes
-    /// it as `O-O` or `O-O-O`.
+    /// `letter [file] [rank] [x] square`, where `letter` names a piece other than a pawn.
+    fn parse_piece(letter: u8, rest: &[u8]) -> Option<Self> {
+        let piece = piece_of(letter)?;
+        let (prefix, destination) = rest.split_at(rest.len().checked_sub(2)?);
+        let to = square(destination)?;
+        let (prefix, capture) = match prefix.strip_suffix(b"x") {
+            Some(prefix) => (prefix, true),
+            None => (prefix, false),
+        };
+        let (from_file, from_rank) = match *prefix {
+            [] => (None, None),
+            [file @ b'a'..=b'h'] => (Some(file_of(file)?), None),
+            [rank @ b'1'..=b'8'] => (None, Some(rank_of(rank)?)),
+            [file, rank] => (Some(file_of(file)?), Some(rank_of(rank)?)),
+            _ => return None,
+        };
+        Some(Self {
+            piece,
+            from_file,
+            from_rank,
+            capture,
+            to,
+            promotion: None,
+        })
+    }
+
+    /// Whether the legal move `mv` of `position` fits the pattern, its capture mark included.
+    /// Castling never fits: SAN writes it as `O-O` or `O-O-O`.
     fn matches(&self, position: &Position, mv: Move) -> bool {
         mv.kind() != MoveKind::Castling
             && mv.to() == self.to
             && mv.promotion() == self.promotion
             && position.piece_on(mv.from()).map(Piece::kind) == Some(self.piece)
+            && position.is_capture(mv) == self.capture
             && self.from_file.is_none_or(|file| mv.from().file() == file)
             && self.from_rank.is_none_or(|rank| mv.from().rank() == rank)
     }
@@ -168,16 +218,23 @@ fn square(name: &[u8]) -> Option<Square> {
     let &[file, rank] = name else {
         return None;
     };
-    Some(Square::from_coords(
-        File::from_index(file.checked_sub(b'a')?)?,
-        Rank::from_index(rank.checked_sub(b'1')?)?,
-    ))
+    Some(Square::from_coords(file_of(file)?, rank_of(rank)?))
 }
 
-/// The piece kind of an uppercase SAN letter: `N`, `B`, `R`, `Q`, `K`, or `P`.
-const fn piece_kind(letter: u8) -> Option<PieceKind> {
+/// The file of a letter from `a` to `h`.
+fn file_of(letter: u8) -> Option<File> {
+    File::from_index(letter.checked_sub(b'a')?)
+}
+
+/// The rank of a digit from `1` to `8`.
+fn rank_of(digit: u8) -> Option<Rank> {
+    Rank::from_index(digit.checked_sub(b'1')?)
+}
+
+/// The piece of an uppercase SAN letter: `N`, `B`, `R`, `Q` or `K`. SAN writes no letter for a
+/// pawn, so `P` is not one.
+const fn piece_of(letter: u8) -> Option<PieceKind> {
     match letter {
-        b'P' => Some(PieceKind::Pawn),
         b'N' => Some(PieceKind::Knight),
         b'B' => Some(PieceKind::Bishop),
         b'R' => Some(PieceKind::Rook),
@@ -261,22 +318,26 @@ mod tests {
         assert_eq!(san(KIWIPETE, "Nxd7"), Ok("e5d7".to_owned()));
         assert_eq!(san(KIWIPETE, "Nb5!?"), Ok("c3b5".to_owned()));
         assert_eq!(san(KIWIPETE, "O-O"), Ok("e1g1".to_owned()));
-        assert_eq!(san(KIWIPETE, "0-0-0"), Ok("e1c1".to_owned()));
+        assert_eq!(san(KIWIPETE, "O-O-O"), Ok("e1c1".to_owned()));
         assert_eq!(san(KIWIPETE, "dxe6"), Ok("d5e6".to_owned()));
         assert_eq!(san(KIWIPETE, "Qxf6+"), Ok("f3f6".to_owned()));
         let en_passant = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1";
         assert_eq!(san(en_passant, "exd6"), Ok("e5d6".to_owned()));
     }
 
-    /// Promotions with and without `=`; a king or pawn is no promotion piece.
+    /// Promotions with `=`, with and without a capture; a king or pawn is no promotion piece, and
+    /// a pawn reaching the last rank must promote.
     #[test]
     fn san_promotions() {
-        let fen = "3k4/1P6/8/8/8/8/8/4K3 w - - 0 1";
+        let fen = "2rk4/1P6/8/8/8/8/8/4K3 w - - 0 1";
         assert_eq!(san(fen, "b8=Q+"), Ok("b7b8q".to_owned()));
-        assert_eq!(san(fen, "b8N"), Ok("b7b8n".to_owned()));
+        assert_eq!(san(fen, "b8=N"), Ok("b7b8n".to_owned()));
+        assert_eq!(san(fen, "bxc8=R"), Ok("b7c8r".to_owned()));
         assert_eq!(san(fen, "b8"), Err(MoveParseError::Illegal));
         assert_eq!(san(fen, "b8=K"), Err(MoveParseError::Syntax));
+        assert_eq!(san(fen, "b8=P"), Err(MoveParseError::Syntax));
         assert_eq!(san(fen, "Nb8=Q"), Err(MoveParseError::Syntax));
+        assert_eq!(san(KIWIPETE, "a3=Q"), Err(MoveParseError::Illegal));
     }
 
     /// Two pieces that reach the same square need the origin file or rank.
@@ -290,6 +351,151 @@ mod tests {
         assert_eq!(san(knights, "Nd2"), Err(MoveParseError::Ambiguous));
         assert_eq!(san(knights, "Nbd2"), Ok("b1d2".to_owned()));
         assert_eq!(san(knights, "Nf1d2"), Ok("f1d2".to_owned()));
+    }
+
+    /// `text` is rejected in `fen` with `error`, and `fixed`, the same move written by the
+    /// grammar, is read as the UCI move `uci`: `text` breaks only one rule.
+    fn breaks_one_rule(fen: &str, text: &str, error: MoveParseError, fixed: &str, uci: &str) {
+        assert_eq!(san(fen, text), Err(error), "{text}");
+        assert_eq!(san(fen, fixed), Ok(uci.to_owned()), "{fixed}");
+    }
+
+    /// A rook on d1 with d4 empty, and the same rook with a black pawn on d4.
+    const ROOK_TO_EMPTY: &str = "4k3/8/8/8/8/8/8/3RK3 w - - 0 1";
+    /// A rook on d1 that can take the pawn on d4.
+    const ROOK_TO_PAWN: &str = "4k3/8/8/8/3p4/8/8/3RK3 w - - 0 1";
+    /// A white pawn on d4 that can take on e5, and one on b4 that can take on c5.
+    const PAWN_CAPTURES: &str = "4k3/8/8/2p1p3/1P1P4/8/8/4K3 w - - 0 1";
+
+    /// Castling is written with the letter O, not the digit 0.
+    #[test]
+    fn san_castling_uses_the_letter_o() {
+        breaks_one_rule(KIWIPETE, "0-0", MoveParseError::Syntax, "O-O", "e1g1");
+        breaks_one_rule(KIWIPETE, "0-0-0", MoveParseError::Syntax, "O-O-O", "e1c1");
+    }
+
+    /// A promotion is written with `=` before the piece letter.
+    #[test]
+    fn san_promotion_needs_the_equals_sign() {
+        let fen = "4k3/8/8/8/8/8/1p6/4K3 b - - 0 1";
+        breaks_one_rule(fen, "b1Q", MoveParseError::Syntax, "b1=Q", "b2b1q");
+        let fen = "k7/4P3/8/8/8/8/8/4K3 w - - 0 1";
+        breaks_one_rule(fen, "e8Q", MoveParseError::Syntax, "e8=Q+", "e7e8q");
+    }
+
+    /// A capture mark onto an empty square names no legal move.
+    #[test]
+    fn san_capture_mark_needs_a_capture() {
+        breaks_one_rule(
+            ROOK_TO_EMPTY,
+            "Rxd4",
+            MoveParseError::Illegal,
+            "Rd4",
+            "d1d4",
+        );
+    }
+
+    /// A capture without its mark names no legal move.
+    #[test]
+    fn san_capture_needs_the_mark() {
+        breaks_one_rule(ROOK_TO_PAWN, "Rd4", MoveParseError::Illegal, "Rxd4", "d1d4");
+    }
+
+    /// The origin of a piece move is a file, a rank or a square, not two ranks.
+    #[test]
+    fn san_origin_is_one_file_rank_or_square() {
+        let fen = "4k3/8/8/8/8/8/8/4KN2 w - - 0 1";
+        breaks_one_rule(fen, "N12e3", MoveParseError::Syntax, "N1e3", "f1e3");
+        breaks_one_rule(fen, "Nff1e3", MoveParseError::Syntax, "Nf1e3", "f1e3");
+    }
+
+    /// A pawn capture starts with the origin file, not a rank.
+    #[test]
+    fn san_pawn_capture_starts_with_a_file() {
+        breaks_one_rule(
+            PAWN_CAPTURES,
+            "4xc5",
+            MoveParseError::Syntax,
+            "bxc5",
+            "b4c5",
+        );
+        breaks_one_rule(
+            PAWN_CAPTURES,
+            "6xc5",
+            MoveParseError::Syntax,
+            "bxc5",
+            "b4c5",
+        );
+    }
+
+    /// A pawn capture names its origin file.
+    #[test]
+    fn san_pawn_capture_needs_the_origin_file() {
+        breaks_one_rule(PAWN_CAPTURES, "xe5", MoveParseError::Syntax, "dxe5", "d4e5");
+    }
+
+    /// A pawn move is not written as two squares.
+    #[test]
+    fn san_pawn_move_is_not_two_squares() {
+        breaks_one_rule(
+            PAWN_CAPTURES,
+            "d4e5",
+            MoveParseError::Syntax,
+            "dxe5",
+            "d4e5",
+        );
+        breaks_one_rule(PAWN_CAPTURES, "d4d5", MoveParseError::Syntax, "d5", "d4d5");
+    }
+
+    /// SAN writes no letter for a pawn.
+    #[test]
+    fn san_pawn_has_no_letter() {
+        breaks_one_rule(
+            PAWN_CAPTURES,
+            "Pxe5",
+            MoveParseError::Syntax,
+            "dxe5",
+            "d4e5",
+        );
+        breaks_one_rule(PAWN_CAPTURES, "Pd5", MoveParseError::Syntax, "d5", "d4d5");
+    }
+
+    /// A pawn move that does not capture names no origin file.
+    #[test]
+    fn san_pawn_push_has_no_origin_file() {
+        breaks_one_rule(PAWN_CAPTURES, "dd5", MoveParseError::Syntax, "d5", "d4d5");
+    }
+
+    /// One check mark and then one annotation may follow the move, in this order.
+    #[test]
+    fn san_marks_follow_the_move_in_order() {
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        for text in ["e4+", "e4#", "e4!", "e4??", "e4!?", "e4?!", "e4+!!", "e4#?"] {
+            assert_eq!(san(start, text), Ok("e2e4".to_owned()), "{text}");
+        }
+        for text in ["e4!+", "e4++", "e4+#", "e4!!!", "e4?!?", "e4 +", "+e4"] {
+            assert_eq!(san(start, text), Err(MoveParseError::Syntax), "{text}");
+        }
+    }
+
+    /// `0000`, the null move of UCI, is a syntax error, and `e1h1`, castling written as the king
+    /// taking its own rook, is illegal (ADR 0020).
+    #[test]
+    fn uci_null_move_and_king_takes_rook() {
+        let kiwipete = position(KIWIPETE);
+        assert_eq!(kiwipete.parse_uci_move("0000"), Err(MoveParseError::Syntax));
+        assert_eq!(
+            kiwipete.parse_uci_move("e1h1"),
+            Err(MoveParseError::Illegal)
+        );
+        assert_eq!(
+            kiwipete.parse_uci_move("e1a1"),
+            Err(MoveParseError::Illegal)
+        );
+        assert_eq!(
+            kiwipete.parse_uci_move("e1g1").map(Move::kind),
+            Ok(MoveKind::Castling)
+        );
     }
 
     /// Text that is not SAN is a syntax error; SAN that matches no legal move is illegal.

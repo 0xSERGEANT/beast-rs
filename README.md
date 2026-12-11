@@ -9,13 +9,16 @@ automatically on the first `cargo` command.
 
 | Command | What it does |
 | --- | --- |
-| `cargo xtask verify` | every project check: formatting, clippy with warnings denied, tests, rustdoc with warnings denied, `arch`, `docs` |
+| `cargo xtask verify` | every project check: formatting, clippy with warnings denied, tests, the tests of `beast-core` in a release build (where `debug_assert!` is off), rustdoc with warnings denied, `arch`, `docs` |
 | `cargo xtask arch` | compares workspace crates, their dependencies and types with [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `cargo xtask docs` | checks that `docs/ua/` and `docs/en/` mirror each other (same files; same headings per level, tables and code blocks) and that relative links in Markdown files resolve |
+| `cargo xtask proptest-random` | runs the tests of `beast-core` with a new proptest seed and prints it first; `PROPTEST_RNG_SEED=<seed> cargo test -p beast-core` repeats a failure ([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)) |
 | `cargo xtask perft-deep` | runs the depth 6 perft tests of `beast-core` in release mode; they are too slow for the debug build of the ordinary test run, which skips them |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `cargo xtask verify` on every push
-to `main` and on every pull request, and `cargo xtask perft-deep` as a separate job.
+to `main` and on every pull request, and `cargo xtask proptest-random` and `cargo xtask perft-deep`
+as separate jobs. `verify` always uses the fixed seed, so only the `proptest-random` job can fail
+on a case that no earlier run reached; its log names the seed.
 
 Git hooks in [`.githooks/`](.githooks) run the same checks locally: `pre-commit` runs
 `cargo fmt --all --check`, `pre-push` runs `cargo xtask verify`. Enable them once per clone:

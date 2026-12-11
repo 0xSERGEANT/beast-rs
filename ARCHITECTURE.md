@@ -22,10 +22,16 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 nothing in it knows how the board is stored. One file per concept: `color.rs`, `piece.rs`,
 `square.rs` (`Square`, `File`, `Rank`), `square_set.rs`, `moves.rs` (`Move`, `MoveKind`,
 `MoveList`), `castling.rs` (`CastlingRights`, `Side`), `score.rs`, `tapered.rs` (`Phase`,
-`TaperedScore`), `depth.rs` (`Depth`, `Ply`).
+`TaperedScore`), `depth.rs` (`Depth`, `Ply`), `key.rs` (`Key`, the Zobrist key that only
+`beast-core` builds and that reads back as bits through `get`;
+[ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
 
 Tests live next to the code, in a `#[cfg(test)] mod tests` at the end of each file. Property tests
-use proptest with the fixed seed from `proptest.rs`, so every run checks the same cases.
+take their configuration from `proptest.rs`: a fixed seed, so every ordinary run checks the same
+cases, unless `PROPTEST_RNG_SEED` names another, and no `proptest-regressions` files; a case a
+property test finds becomes a named unit test
+([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)).
+`cargo xtask proptest-random` runs them with a new seed and prints it first.
 That `Depth` and `Ply` do not mix is a `compile_fail` doctest on `Depth`.
 
 Invariants:
@@ -37,7 +43,12 @@ Invariants:
 - `SquareSet` keeps its `u64` private; only `beast-core` can create one from raw bits
   (`from_bits` and `bits` are `pub(crate)`,
   [ADR 0002](docs/en/decisions/0002-square-set-and-opaque-zobrist-key.md)).
-- Every `u16` decodes to a valid `Move`.
+- `Key` keeps its `u64` private as well: only `beast-core` creates one, and `Key::get` reads the
+  bits back ([ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
+- Every `u16` decodes to a valid `Move`, and `Move::from_bits`/`Move::bits` keep all 16 bits.
+  Equality compares the bits, and every constructor writes 0 into the bits its kind does not use,
+  so a move with stray promotion bits is never legal
+  ([ADR 0025](docs/en/decisions/0025-move-equality-by-bits.md)).
 - `Ply` is at most `Ply::MAX` (255), so mate scores are `32 000 - ply` and every `Score` fits in an
   `i16`.
 - `Depth` and `Ply` are separate types, so remaining depth and distance from the root do not mix
@@ -70,7 +81,7 @@ and compare the included tables with a fresh generation.
 
 `attacks::reference` shares no code with the generator, so it checks the tables independently: the
 `attacks` tests compare the leaper tables with it on every square and the magic lookups on the empty
-board, the full board and random occupancies from proptest with a fixed seed. The `reference`
+board, the full board and random occupancies from proptest. The `reference`
 feature of `beast-core` compiles the module outside tests as well.
 
 Invariants:
@@ -85,7 +96,7 @@ Invariants:
 
 `beast_core::position::Position` is the only boundary between the chess rules and the layers
 above. Everything they learn about a position comes through its methods, in layer 0 types:
-`Square`, `Piece`, `SquareSet`, `CastlingRights`, `Phase`, and the key as an opaque `u64`. The
+`Square`, `Piece`, `SquareSet`, `CastlingRights`, `Phase`, and the key as an opaque `Key`. The
 fields of `Position` are private, so nothing above `beast-core` reaches `BoardState`, bitboards or
 attack tables.
 
@@ -93,18 +104,29 @@ attack tables.
 | --- | --- |
 | `position.rs` | `Position` and `StateInfo`; board and attack queries, pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
 | `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
+| `position/rules.rs` | the rules of a valid position, checked in one place by `from_fen` and by the invariant check ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)) |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
-| `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `captured_piece` |
-| `position/see.rs` | `see_ge`: static exchange evaluation with x-rays ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md)) |
-| `position/notation.rs` | `parse_uci_move`, `parse_san` and `MoveParseError` |
+| `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `is_capture_stage` ([ADR 0023](docs/en/decisions/0023-captures-category-and-capture-stage.md)), `captured_piece` |
+| `position/see.rs` | `see_ge`: static exchange evaluation with x-rays and pins per side ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md), [ADR 0022](docs/en/decisions/0022-see-contract.md)); its tests compare it with a slow exchange that plays each capture with `make_move` |
+| `position/notation.rs` | `parse_uci_move`, `parse_san` with the strict SAN grammar of PGN, and `MoveParseError` ([ADR 0020](docs/en/decisions/0020-strict-move-notation.md)) |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
-clock, checkers, the move and the captured piece) on `history`, and `unmake_move` pops it, so it
-takes no arguments and can only take back the last move. The key is updated incrementally. The
-en passant square is kept only when a capture on it is legal
+clock, fullmove number, checkers and the last change) on `history`, and `unmake_move` pops it, so
+it takes no arguments and can only take back the last move. The last change is one of three
+values: the position was set up, a null move, or a move with the piece it captured. Taking back a
+change of another kind, moving from a square without a piece of the side to move and a null move
+in check panic in every build; checks that cost a move generation stay `debug_assert!`, and
+`cargo xtask verify` also runs the tests of `beast-core` in a release build so the first kind is
+tested where `debug_assert!` is off
+([ADR 0021](docs/en/decisions/0021-undo-record-and-misuse-checks.md)). A null move changes neither
+move counter. The key is updated incrementally. The en passant square is kept only when a capture
+on it is legal
 ([ADR 0015](docs/en/decisions/0015-en-passant-square-only-when-capture-is-legal.md)), and
 `is_repetition` counts one repetition inside the search tree and two before its root
-([ADR 0016](docs/en/decisions/0016-repetition-once-in-tree-twice-before-root.md)).
+([ADR 0016](docs/en/decisions/0016-repetition-once-in-tree-twice-before-root.md)). It looks back
+no further than the halfmove clock and the last null move; a property test compares it with a
+search through the whole history that takes back each move and compares the FEN fields, so the
+clock bound is shown to be only an optimization.
 
 The generator returns legal moves only
 ([ADR 0006](docs/en/decisions/0006-legal-move-generation-by-category.md)): pinned pieces move
@@ -121,9 +143,19 @@ tests:
 
 - `make_move(m)` followed by `unmake_move()` restores the position bit for bit, key included.
 - The incrementally updated key equals the key computed from scratch.
-- The bitboards and the mailbox describe the same placement, and each side has one king.
-- The side that is not to move is never in check; `from_fen` rejects such positions.
-- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history.
+- The bitboards and the mailbox describe the same placement.
+- The position satisfies the rules of a valid position, in this order: one king per side, no pawn
+  on the first or eighth rank, at most eight pawns and extra pieces per side, the side not to move
+  not in check, castling rights with their king and rook in place, an en passant square behind a
+  pawn that has just made a double step
+  ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)). `from_fen` reports the first rule
+  broken, and the invariant check calls the same function, so no valid position overflows the
+  256 moves of a `MoveList`.
+- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history. Both
+  move counters live in `StateInfo` and saturate at 65535, so this holds at their limits too.
+- `from_fen` accepts only the form `to_fen` prints, so `to_fen(from_fen(s)) == s` for every
+  accepted `s`, except that an en passant square without a legal capture becomes `-`
+  ([ADR 0019](docs/en/decisions/0019-canonical-fen-and-saturating-counters.md)).
 
 Besides the unit tests of each file, a proptest in `position/movegen.rs` plays random games from
 fixed positions with a fixed seed and checks every invariant above in each position, together

@@ -4,6 +4,7 @@
 mod castling;
 mod color;
 mod depth;
+mod key;
 mod moves;
 mod piece;
 #[cfg(test)]
@@ -16,6 +17,7 @@ mod tapered;
 pub use castling::{CastlingRights, Side};
 pub use color::Color;
 pub use depth::{Depth, Ply};
+pub use key::Key;
 pub use moves::{Move, MoveKind, MoveList};
 pub use piece::{Piece, PieceKind};
 pub use score::Score;

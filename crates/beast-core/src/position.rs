@@ -3,13 +3,14 @@
 //! bitboards stay inside `beast-core`.
 //!
 //! The submodules split the work: `fen` reads and writes FEN, `make` applies and takes back moves,
-//! `movegen` generates legal moves by category, `see` evaluates exchanges, and `notation` reads
-//! moves in UCI and SAN notation.
+//! `movegen` generates legal moves by category, `see` evaluates exchanges, `notation` reads moves
+//! in UCI and SAN notation, and `rules` holds the rules every position satisfies.
 
 mod fen;
 mod make;
 mod movegen;
 mod notation;
+mod rules;
 mod see;
 
 use std::fmt;
@@ -22,7 +23,7 @@ use crate::attacks;
 use crate::bitboard::Bitboard;
 use crate::board_state::BoardState;
 use crate::types::{
-    CastlingRights, Color, Move, Phase, Piece, PieceKind, Ply, Side, Square, SquareSet,
+    CastlingRights, Color, Key, Move, Phase, Piece, PieceKind, Ply, Side, Square, SquareSet,
 };
 use crate::zobrist;
 
@@ -33,6 +34,23 @@ const RIGHTS: [(Color, Side); 4] = [
     (Color::Black, Side::King),
     (Color::Black, Side::Queen),
 ];
+
+/// The last change that led to a position, which decides what may take it back (ADR 0021).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum LastChange {
+    /// The position was set up, by [`Position::startpos`], [`Position::from_fen`] or
+    /// [`Position::mirrored`]; nothing can be taken back.
+    Setup,
+    /// A null move, taken back by [`Position::unmake_null`].
+    Null,
+    /// A move, taken back by [`Position::unmake_move`].
+    Move {
+        /// The move played.
+        mv: Move,
+        /// The piece it captured, if any.
+        captured: Option<Piece>,
+    },
+}
 
 /// What a position knows beyond the placement and the side to move: the part that `make_move`
 /// cannot undo from the move alone, so every made move pushes the previous one on a stack
@@ -46,16 +64,17 @@ struct StateInfo {
     /// The square a pawn may capture en passant on; set only when such a capture is legal
     /// (ADR 0015).
     en_passant: Option<Square>,
-    /// Plies since the last capture or pawn move.
+    /// Plies since the last capture or pawn move, saturating at `u16::MAX` (ADR 0019).
     halfmove_clock: u16,
+    /// The fullmove number: 1 at the start, increased after every move of Black, saturating at
+    /// `u16::MAX` so that every position prints a FEN that reads back (ADR 0019).
+    fullmove: u16,
     /// Plies since the last null move or since the start of the history.
     plies_from_null: u16,
     /// The enemy pieces giving check to the side to move.
     checkers: Bitboard,
-    /// The move that led to this position; `None` at the start and after a null move.
-    last_move: Option<Move>,
-    /// The piece `last_move` captured.
-    captured: Option<Piece>,
+    /// The change that led to this position.
+    last_change: LastChange,
 }
 
 /// A chess position with the history of the moves made since it was set up.
@@ -73,9 +92,6 @@ pub struct Position {
     board: BoardState,
     /// The side to move.
     side: Color,
-    /// Plies since the start of the game: `2 * (fullmove number - 1)`, plus one when Black is to
-    /// move.
-    game_ply: u32,
     /// The state of the current position.
     state: StateInfo,
     /// The states of the earlier positions, oldest first; `make_move` pushes, `unmake_move` pops.
@@ -83,10 +99,9 @@ pub struct Position {
 }
 
 impl Position {
-    /// A position with an empty history, its key and checkers computed from the placement.
-    ///
-    /// `en_passant` is kept only if a pawn of `side` can legally capture on it (ADR 0015).
-    fn from_parts(
+    /// A position with an empty history whose key and checkers are not computed yet: the parts
+    /// as given, for [`Position::check_rules`] and then [`Position::completed`].
+    fn assemble(
         board: BoardState,
         side: Color,
         castling: CastlingRights,
@@ -94,26 +109,35 @@ impl Position {
         halfmove_clock: u16,
         fullmove: u16,
     ) -> Self {
-        let mut position = Self {
+        Self {
             board,
             side,
-            game_ply: 2 * (u32::from(fullmove.max(1)) - 1) + side as u32,
             state: StateInfo {
                 key: 0,
                 castling,
-                en_passant: None,
+                en_passant,
                 halfmove_clock,
+                fullmove,
                 plies_from_null: 0,
                 checkers: Bitboard::EMPTY,
-                last_move: None,
-                captured: None,
+                last_change: LastChange::Setup,
             },
             history: Vec::new(),
-        };
-        position.state.en_passant = en_passant.filter(|&sq| position.en_passant_is_legal(sq));
-        position.state.key = position.compute_key();
-        position.state.checkers = position.compute_checkers();
-        position
+        }
+    }
+
+    /// The assembled position of a valid placement with its derived state: the en passant
+    /// square kept only if a pawn can legally capture on it (ADR 0015), and the key and checkers
+    /// computed from scratch.
+    fn completed(mut self) -> Self {
+        self.state.en_passant = self
+            .state
+            .en_passant
+            .filter(|&sq| self.en_passant_is_legal(sq));
+        self.state.key = self.compute_key();
+        self.state.checkers = self.compute_checkers();
+        debug_assert!(self.invariants_hold(), "{self:?} is not valid");
+        self
     }
 
     /// The side to move.
@@ -153,10 +177,10 @@ impl Position {
     }
 
     /// The Zobrist key of the position: equal positions have equal keys. Opaque, for the
-    /// transposition table and repetition detection only (ADR 0002).
+    /// transposition table and repetition detection only (ADR 0024).
     #[must_use]
-    pub const fn key(&self) -> u64 {
-        self.state.key
+    pub const fn key(&self) -> Key {
+        Key::new(self.state.key)
     }
 
     /// The squares the piece on `sq` attacks, through the current occupancy; empty when `sq` is
@@ -219,14 +243,18 @@ impl Position {
         false
     }
 
-    /// Plies since the last capture or pawn move, for the fifty-move rule.
+    /// Plies since the last capture or pawn move, for the fifty-move rule of Article 9.3 of the
+    /// FIDE Laws of Chess in force from 1 January 2023 (ADR 0027).
     #[must_use]
     pub const fn halfmove_clock(&self) -> u16 {
         self.state.halfmove_clock
     }
 
     /// Whether neither side can ever checkmate: no pawns, rooks or queens, and either at most one
-    /// knight or bishop in total, or only bishops, all on squares of one color.
+    /// knight or bishop in total, or only bishops, all on squares of one color. These are the
+    /// dead positions of Article 5.2.2 of the FIDE Laws of Chess in force from 1 January 2023
+    /// (ADR 0027) that the material alone decides; dead positions that depend on the placement,
+    /// such as locked pawn chains, are not recognized.
     #[must_use]
     pub fn has_insufficient_material(&self) -> bool {
         let board = &self.board;
@@ -260,7 +288,9 @@ impl Position {
                 castling.remove(color, side);
             }
         }
-        Self::from_parts(
+        // The rules are symmetric under swapping the colors and flipping the board, so the mirror
+        // of a valid position is valid.
+        Self::assemble(
             board,
             !self.side,
             castling,
@@ -268,6 +298,7 @@ impl Position {
             self.state.halfmove_clock,
             self.fullmove(),
         )
+        .completed()
     }
 
     /// The game phase from the pieces left: knights and bishops weigh 1, rooks 2, queens 4, so
@@ -287,8 +318,8 @@ impl Position {
     }
 
     /// The fullmove number: 1 at the start, increased after every Black move.
-    fn fullmove(&self) -> u16 {
-        u16::try_from(self.game_ply / 2 + 1).unwrap_or(u16::MAX)
+    const fn fullmove(&self) -> u16 {
+        self.state.fullmove
     }
 
     /// The square of the king of `c`. A position always has one king per side; on a board without
@@ -399,19 +430,18 @@ impl Position {
     }
 
     /// The invariants of section 7 of the design doc that a single position can show: the
-    /// bitboards agree with the mailbox, each side has one king, the stored key and checkers equal
-    /// the ones computed from scratch, and the side that is not to move is not in check. Checked
-    /// with `debug_assert!` after every change.
+    /// bitboards agree with the mailbox, the position satisfies the rules of ADR 0018, a stored
+    /// en passant square allows a legal capture (ADR 0015), and the stored key and checkers equal
+    /// the ones computed from scratch. Checked with `debug_assert!` after every change.
     fn invariants_hold(&self) -> bool {
-        let them = !self.side;
         self.board.is_consistent()
-            && self.board.pieces(Color::White, PieceKind::King).count() == 1
-            && self.board.pieces(Color::Black, PieceKind::King).count() == 1
+            && self.check_rules().is_ok()
+            && self
+                .state
+                .en_passant
+                .is_none_or(|sq| self.en_passant_is_legal(sq))
             && self.state.key == self.compute_key()
             && self.state.checkers == self.compute_checkers()
-            && (self.attackers(self.king(them), self.board.occupied())
-                & self.board.occupied_by(self.side))
-            .is_empty()
     }
 }
 
@@ -420,7 +450,7 @@ impl PartialEq for Position {
     fn eq(&self, other: &Self) -> bool {
         self.board == other.board
             && self.side == other.side
-            && self.game_ply == other.game_ply
+            && self.state.fullmove == other.state.fullmove
             && self.state.key == other.state.key
             && self.state.castling == other.state.castling
             && self.state.en_passant == other.state.en_passant
@@ -458,8 +488,10 @@ fn squares() -> impl Iterator<Item = Square> {
 mod tests {
     //! Board queries, attack queries, the draw rules, mirroring and the game phase.
 
+    use proptest::prelude::*;
+
     use super::*;
-    use crate::types::{File, Rank};
+    use crate::types::{File, MoveList, Rank};
 
     /// The square named like `e4`.
     fn sq(name: &str) -> Square {
@@ -548,6 +580,23 @@ mod tests {
         assert_eq!(check.checkers(), set(&["b4", "h1"]));
     }
 
+    /// `key` returns the bits the position keeps; equal positions, and the same placement reached
+    /// by another order of moves, give equal keys, and a different position a different key
+    /// (ADR 0024).
+    #[test]
+    fn keys() {
+        let start = Position::startpos();
+        assert_eq!(start.key().get(), start.state.key);
+        assert_eq!(start.key().get(), start.compute_key());
+        assert_eq!(position(&start.to_fen()).key(), start.key());
+
+        let mut shuffled = Position::startpos();
+        play(&mut shuffled, &["g1f3", "g8f6", "f3g1", "f6g8"]);
+        assert_eq!(shuffled.key(), start.key());
+        play(&mut shuffled, &["e2e4"]);
+        assert_ne!(shuffled.key(), start.key());
+    }
+
     /// A repetition in the tree counts the first time, one before the root only the second time
     /// (ADR 0016).
     #[test]
@@ -575,6 +624,99 @@ mod tests {
         assert_eq!(position.board, Position::startpos().board);
         assert_eq!(position.side_to_move(), Color::White);
         assert!(!position.is_repetition(ply(20)));
+    }
+
+    /// What decides whether two positions repeat: the placement, the side to move, the castling
+    /// rights and the en passant square, the first four fields of the FEN.
+    fn repetition_fields(position: &Position) -> String {
+        let fen = position.to_fen();
+        fen.split(' ').take(4).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The distances in plies back to every earlier position equal to the current one, found by
+    /// taking back each move of a copy and comparing the FEN fields, with no bound from the
+    /// halfmove clock: the search stops only at the setup or at a null move, before which
+    /// nothing counts (ADR 0016).
+    fn earlier_occurrences(position: &Position) -> Vec<usize> {
+        let current = repetition_fields(position);
+        let mut earlier = position.clone();
+        let mut found = Vec::new();
+        let mut distance = 0;
+        while matches!(earlier.state.last_change, LastChange::Move { .. }) {
+            earlier.unmake_move();
+            distance += 1;
+            if repetition_fields(&earlier) == current {
+                found.push(distance);
+            }
+        }
+        found
+    }
+
+    /// The rule of ADR 0016 applied to the earlier occurrences: one closer than the root is
+    /// enough, otherwise two are needed.
+    fn repeats(occurrences: &[usize], plies_from_root: usize) -> bool {
+        occurrences
+            .iter()
+            .any(|&distance| distance < plies_from_root)
+            || occurrences.len() >= 2
+    }
+
+    /// Starting positions for random games that repeat often: few pieces, and pawns whose moves
+    /// and captures reset the halfmove clock.
+    const REPEATING_GAMES: [&str; 4] = [
+        "1n2k3/8/8/8/8/8/8/1N2K3 w - - 0 1",
+        "4k2r/8/8/8/8/8/8/R3K3 w - - 0 1",
+        "4k3/2p5/1n6/3P4/8/2N5/8/4K3 w - - 0 1",
+        "r3k3/8/8/8/8/8/8/4K2R w Kq - 0 1",
+    ];
+
+    proptest! {
+        #![proptest_config(crate::types::proptest::config())]
+
+        /// Along random games with null moves, `is_repetition` agrees with a search through the
+        /// whole history back to the last null move, for every distance from the root: the
+        /// halfmove clock bound is only an optimization (ADR 0016). Four plies in ten take back
+        /// the side's own previous move by playing it in reverse, so positions repeat often.
+        #[test]
+        fn repetition_window_is_only_an_optimization(
+            start in 0..REPEATING_GAMES.len(),
+            plies in prop::collection::vec((any::<usize>(), 0_u8..10), 0..60),
+        ) {
+            let mut position = position(REPEATING_GAMES[start]);
+            // The moves played, `None` for a null move.
+            let mut played: Vec<Option<Move>> = Vec::new();
+            for (choice, kind) in plies {
+                let occurrences = earlier_occurrences(&position);
+                for plies_from_root in 0..=position.history.len() + 1 {
+                    let root = Ply::new(u16::try_from(plies_from_root).unwrap_or(u16::MAX))
+                        .unwrap_or(Ply::MAX);
+                    prop_assert_eq!(
+                        position.is_repetition(root),
+                        repeats(&occurrences, plies_from_root),
+                        "{} plies from the root in {:?}, earlier at {:?}",
+                        plies_from_root, position, occurrences
+                    );
+                }
+                if kind == 0 && !position.in_check() {
+                    position.make_null();
+                    played.push(None);
+                    continue;
+                }
+                let back = played
+                    .len()
+                    .checked_sub(2)
+                    .and_then(|index| played[index])
+                    .map(|mv| Move::new(mv.to(), mv.from()))
+                    .filter(|&mv| kind < 5 && position.is_legal(mv));
+                let mut moves = MoveList::new();
+                position.generate::<All>(&mut moves);
+                let Some(mv) = back.or_else(|| moves.iter().nth(choice % moves.len().max(1))) else {
+                    break;
+                };
+                position.make_move(mv);
+                played.push(Some(mv));
+            }
+        }
     }
 
     /// Bare kings, a single minor piece and same-colored bishops cannot mate; anything else can.

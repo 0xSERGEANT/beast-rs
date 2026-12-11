@@ -1,7 +1,6 @@
 ---
 status: accepted
-date: 2026-11-23
-decision-makers: 0xSERGEANT
+date: 2026-12-10
 ---
 
 # Repetition: once in the search tree, twice before the root
@@ -36,8 +35,15 @@ while repetitions from the game history before the root are not a draw until the
 ### Confirmation
 
 Unit tests: a repetition in the tree is detected the first time, a repetition before the root only
-the second time; a capture or pawn move that resets `halfmove_clock` and a null move stop the
-search for repetitions.
+the second time; a position repeated across a null move is not a repetition. A property test over
+random games compares `is_repetition` with a slow version that looks through the whole history
+back to the last null move, without the `halfmove_clock` bound, and the answers must be equal: the
+bound is only an optimization, because no position before a capture or a pawn move can occur again
+after it.
+
+This section was corrected on 2026-12-10; the decision did not change. The earlier text promised a
+test that a capture or pawn move stops the search for repetitions, and such a test cannot fail for
+the reason above.
 
 ## Pros and Cons of the Options
 

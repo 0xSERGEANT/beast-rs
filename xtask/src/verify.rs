@@ -22,6 +22,8 @@ pub fn run(root: &Path) -> Result<()> {
         ],
     )?;
     cargo(root, &["test", "--workspace", "--all-features", "--locked"])?;
+    // The checks of ADR 0021 must hold where `debug_assert!` is off.
+    cargo(root, &["test", "-p", "beast-core", "--release", "--locked"])?;
     rustdoc(root)?;
     println!("==> xtask arch");
     crate::arch::run(root)?;
@@ -47,6 +49,11 @@ fn rustdoc(root: &Path) -> Result<()> {
 /// Runs `cargo` with `args` in `root`.
 pub(crate) fn cargo(root: &Path, args: &[&str]) -> Result<()> {
     run_cargo(root, args, None)
+}
+
+/// Runs `cargo` with `args` in `root` and one extra environment variable.
+pub(crate) fn cargo_with_env(root: &Path, args: &[&str], env: (&str, &str)) -> Result<()> {
+    run_cargo(root, args, Some(env))
 }
 
 /// Runs `cargo` with `args` in `root`, optionally with one extra environment variable. Uses the

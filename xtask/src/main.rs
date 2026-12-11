@@ -4,6 +4,7 @@
 mod arch;
 mod docs;
 mod perft_deep;
+mod proptest_random;
 mod verify;
 
 use std::path::{Path, PathBuf};
@@ -18,7 +19,9 @@ Commands:
   arch        check workspace crates, their dependencies and types against ARCHITECTURE.md
   docs        check that docs/ua and docs/en mirror each other and links resolve
   perft-deep  run the depth 6 perft tests of beast-core in release mode
-  verify      run every check: fmt, clippy, test, rustdoc, arch, docs";
+  proptest-random
+              run the tests of beast-core with a new proptest seed, printed first
+  verify      run every check: fmt, clippy, test, release test, rustdoc, arch, docs";
 
 fn main() -> ExitCode {
     match run() {
@@ -40,6 +43,7 @@ fn run() -> Result<()> {
         Some("arch") => arch::run(&workspace_root()?),
         Some("docs") => docs::run(&workspace_root()?),
         Some("perft-deep") => perft_deep::run(&workspace_root()?),
+        Some("proptest-random") => proptest_random::run(&workspace_root()?),
         Some("verify") => verify::run(&workspace_root()?),
         Some("help" | "-h" | "--help") => {
             println!("{USAGE}");

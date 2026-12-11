@@ -1,7 +1,6 @@
 ---
 status: accepted
 date: 2026-10-10
-decision-makers: 0xSERGEANT
 ---
 
 # Experiment methodology: no opening book, pentanomial Elo, SPRT for regressions
