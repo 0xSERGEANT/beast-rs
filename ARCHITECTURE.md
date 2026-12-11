@@ -123,7 +123,10 @@ move counter. The key is updated incrementally. The en passant square is kept on
 on it is legal
 ([ADR 0015](docs/en/decisions/0015-en-passant-square-only-when-capture-is-legal.md)), and
 `is_repetition` counts one repetition inside the search tree and two before its root
-([ADR 0016](docs/en/decisions/0016-repetition-once-in-tree-twice-before-root.md)).
+([ADR 0016](docs/en/decisions/0016-repetition-once-in-tree-twice-before-root.md)). It looks back
+no further than the halfmove clock and the last null move; a property test compares it with a
+search through the whole history that takes back each move and compares the FEN fields, so the
+clock bound is shown to be only an optimization.
 
 The generator returns legal moves only
 ([ADR 0006](docs/en/decisions/0006-legal-move-generation-by-category.md)): pinned pieces move

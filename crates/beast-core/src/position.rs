@@ -484,8 +484,10 @@ fn squares() -> impl Iterator<Item = Square> {
 mod tests {
     //! Board queries, attack queries, the draw rules, mirroring and the game phase.
 
+    use proptest::prelude::*;
+
     use super::*;
-    use crate::types::{File, Rank};
+    use crate::types::{File, MoveList, Rank};
 
     /// The square named like `e4`.
     fn sq(name: &str) -> Square {
@@ -618,6 +620,99 @@ mod tests {
         assert_eq!(position.board, Position::startpos().board);
         assert_eq!(position.side_to_move(), Color::White);
         assert!(!position.is_repetition(ply(20)));
+    }
+
+    /// What decides whether two positions repeat: the placement, the side to move, the castling
+    /// rights and the en passant square, the first four fields of the FEN.
+    fn repetition_fields(position: &Position) -> String {
+        let fen = position.to_fen();
+        fen.split(' ').take(4).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The distances in plies back to every earlier position equal to the current one, found by
+    /// taking back each move of a copy and comparing the FEN fields, with no bound from the
+    /// halfmove clock: the search stops only at the setup or at a null move, before which
+    /// nothing counts (ADR 0016).
+    fn earlier_occurrences(position: &Position) -> Vec<usize> {
+        let current = repetition_fields(position);
+        let mut earlier = position.clone();
+        let mut found = Vec::new();
+        let mut distance = 0;
+        while matches!(earlier.state.last_change, LastChange::Move { .. }) {
+            earlier.unmake_move();
+            distance += 1;
+            if repetition_fields(&earlier) == current {
+                found.push(distance);
+            }
+        }
+        found
+    }
+
+    /// The rule of ADR 0016 applied to the earlier occurrences: one closer than the root is
+    /// enough, otherwise two are needed.
+    fn repeats(occurrences: &[usize], plies_from_root: usize) -> bool {
+        occurrences
+            .iter()
+            .any(|&distance| distance < plies_from_root)
+            || occurrences.len() >= 2
+    }
+
+    /// Starting positions for random games that repeat often: few pieces, and pawns whose moves
+    /// and captures reset the halfmove clock.
+    const REPEATING_GAMES: [&str; 4] = [
+        "1n2k3/8/8/8/8/8/8/1N2K3 w - - 0 1",
+        "4k2r/8/8/8/8/8/8/R3K3 w - - 0 1",
+        "4k3/2p5/1n6/3P4/8/2N5/8/4K3 w - - 0 1",
+        "r3k3/8/8/8/8/8/8/4K2R w Kq - 0 1",
+    ];
+
+    proptest! {
+        #![proptest_config(crate::types::proptest::config())]
+
+        /// Along random games with null moves, `is_repetition` agrees with a search through the
+        /// whole history back to the last null move, for every distance from the root: the
+        /// halfmove clock bound is only an optimization (ADR 0016). Four plies in ten take back
+        /// the side's own previous move by playing it in reverse, so positions repeat often.
+        #[test]
+        fn repetition_window_is_only_an_optimization(
+            start in 0..REPEATING_GAMES.len(),
+            plies in prop::collection::vec((any::<usize>(), 0_u8..10), 0..60),
+        ) {
+            let mut position = position(REPEATING_GAMES[start]);
+            // The moves played, `None` for a null move.
+            let mut played: Vec<Option<Move>> = Vec::new();
+            for (choice, kind) in plies {
+                let occurrences = earlier_occurrences(&position);
+                for plies_from_root in 0..=position.history.len() + 1 {
+                    let root = Ply::new(u16::try_from(plies_from_root).unwrap_or(u16::MAX))
+                        .unwrap_or(Ply::MAX);
+                    prop_assert_eq!(
+                        position.is_repetition(root),
+                        repeats(&occurrences, plies_from_root),
+                        "{} plies from the root in {:?}, earlier at {:?}",
+                        plies_from_root, position, occurrences
+                    );
+                }
+                if kind == 0 && !position.in_check() {
+                    position.make_null();
+                    played.push(None);
+                    continue;
+                }
+                let back = played
+                    .len()
+                    .checked_sub(2)
+                    .and_then(|index| played[index])
+                    .map(|mv| Move::new(mv.to(), mv.from()))
+                    .filter(|&mv| kind < 5 && position.is_legal(mv));
+                let mut moves = MoveList::new();
+                position.generate::<All>(&mut moves);
+                let Some(mv) = back.or_else(|| moves.iter().nth(choice % moves.len().max(1))) else {
+                    break;
+                };
+                position.make_move(mv);
+                played.push(Some(mv));
+            }
+        }
     }
 
     /// Bare kings, a single minor piece and same-colored bishops cannot mate; anything else can.
