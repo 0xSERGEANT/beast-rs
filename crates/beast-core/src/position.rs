@@ -243,14 +243,18 @@ impl Position {
         false
     }
 
-    /// Plies since the last capture or pawn move, for the fifty-move rule.
+    /// Plies since the last capture or pawn move, for the fifty-move rule of Article 9.3 of the
+    /// FIDE Laws of Chess in force from 1 January 2023 (ADR 0027).
     #[must_use]
     pub const fn halfmove_clock(&self) -> u16 {
         self.state.halfmove_clock
     }
 
     /// Whether neither side can ever checkmate: no pawns, rooks or queens, and either at most one
-    /// knight or bishop in total, or only bishops, all on squares of one color.
+    /// knight or bishop in total, or only bishops, all on squares of one color. These are the
+    /// dead positions of Article 5.2.2 of the FIDE Laws of Chess in force from 1 January 2023
+    /// (ADR 0027) that the material alone decides; dead positions that depend on the placement,
+    /// such as locked pawn chains, are not recognized.
     #[must_use]
     pub fn has_insufficient_material(&self) -> bool {
         let board = &self.board;

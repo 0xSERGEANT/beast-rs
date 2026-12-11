@@ -1,6 +1,7 @@
-//! Reading moves in text: [`Position::parse_uci_move`] for the long algebraic notation of UCI
-//! (`e2e4`, `e7e8q`) and [`Position::parse_san`] for Standard Algebraic Notation from PGN (`Nf3`,
-//! `exd5`, `O-O`, `e8=Q+`). Both return only legal moves of the position.
+//! Reading moves in text: [`Position::parse_uci_move`] for the long algebraic notation of the UCI
+//! description of April 2006 (`e2e4`, `e7e8q`) and [`Position::parse_san`] for Standard Algebraic
+//! Notation as section 8.2.3 of the PGN standard of 12 March 1994 defines it (`Nf3`, `exd5`,
+//! `O-O`, `e8=Q+`), the editions of ADR 0027. Both return only legal moves of the position.
 
 use std::error::Error;
 use std::fmt;
@@ -38,8 +39,9 @@ impl Error for MoveParseError {}
 const ANNOTATIONS: [&str; 6] = ["!!", "??", "!?", "?!", "!", "?"];
 
 impl Position {
-    /// Reads a move in the long algebraic notation of UCI: origin, destination and, for a
-    /// promotion, the lowercase piece letter (`e2e4`, `e1g1` for castling, `e7e8q`).
+    /// Reads a move in the long algebraic notation of the UCI description of April 2006
+    /// (ADR 0027): origin, destination and, for a promotion, the lowercase piece letter (`e2e4`,
+    /// `e1g1` for castling, `e7e8q`).
     ///
     /// The null move `0000` is not a move of the position and is a syntax error; castling written
     /// as the king taking its own rook (`e1h1`) is illegal, as any other king move onto its own
@@ -64,7 +66,8 @@ impl Position {
             .ok_or(MoveParseError::Illegal)
     }
 
-    /// Reads a move in Standard Algebraic Notation, exactly as PGN writes it (ADR 0020):
+    /// Reads a move in Standard Algebraic Notation, exactly as section 8.2.3 of the PGN standard
+    /// of 12 March 1994 defines it (ADR 0020, ADR 0027):
     ///
     /// * castling as `O-O` or `O-O-O`, with the letter O;
     /// * a pawn move as its destination (`e4`), a pawn capture as the origin file, `x` and the

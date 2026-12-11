@@ -1,5 +1,8 @@
 //! The rules of a valid position (ADR 0018), in one function that [`Position::from_fen`] and the
-//! invariant check after every change both call, so the two cannot disagree about a position.
+//! invariant check after every change both call, so the two cannot disagree about a position. The
+//! rules follow from the moves of the FIDE Laws of Chess in force from 1 January 2023, the edition
+//! of ADR 0027: one king per side, pawns that never stand on their first rank and promote on the
+//! last, at most eight promotions per side, and castling and en passant as Article 3 defines them.
 
 use super::fen::castling_squares;
 use super::{FenError, Position, RIGHTS};

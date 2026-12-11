@@ -1,6 +1,7 @@
-//! Forsyth–Edwards Notation: [`Position::from_fen`], [`Position::to_fen`] and the starting
-//! position. Parsing reads the six fields and then checks the rules of a valid position
-//! (ADR 0018), so every `Position` satisfies the invariants of the Position API.
+//! Forsyth–Edwards Notation as section 16.1 of the PGN standard of 12 March 1994 defines it
+//! (ADR 0027): [`Position::from_fen`], [`Position::to_fen`] and the starting position. Parsing
+//! reads the six fields and then checks the rules of a valid position (ADR 0018), so every
+//! `Position` satisfies the invariants of the Position API.
 
 use std::error::Error;
 use std::fmt::{self, Write as _};
@@ -101,7 +102,8 @@ impl Position {
     }
 
     /// Parses a position from FEN: placement, side to move, castling rights, en passant square,
-    /// halfmove clock and fullmove number.
+    /// halfmove clock and fullmove number, as section 16.1 of the PGN standard of 12 March 1994
+    /// defines them (ADR 0027).
     ///
     /// Only the form that [`Position::to_fen`] prints is accepted (ADR 0019): single spaces
     /// between the fields, no two digits in a row in the placement, castling letters in the
@@ -140,8 +142,9 @@ impl Position {
         Ok(position.completed())
     }
 
-    /// The position in FEN. Castling rights are written in the order `KQkq`, and the en passant
-    /// square only when a capture on it is legal.
+    /// The position in FEN, as section 16.1 of the PGN standard of 12 March 1994 defines it
+    /// (ADR 0027). Castling rights are written in the order `KQkq`, and the en passant square
+    /// only when a capture on it is legal (ADR 0015).
     #[must_use]
     pub fn to_fen(&self) -> String {
         let mut fen = String::with_capacity(90);
