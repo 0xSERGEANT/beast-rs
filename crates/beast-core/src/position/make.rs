@@ -7,10 +7,9 @@
 //! that was not made, moving from a square without a piece of the side to move, a null move in
 //! check (ADR 0021). Checks that cost a move generation stay `debug_assert!`.
 
-use super::fen::castling_squares;
-use super::{LastChange, Position, RIGHTS};
+use super::{LastChange, Position};
 use crate::bitboard::Bitboard;
-use crate::types::{CastlingRights, Color, File, Move, MoveKind, Piece, PieceKind, Square};
+use crate::types::{CastlingPath, CastlingRights, Color, Move, MoveKind, Piece, PieceKind, Square};
 use crate::zobrist;
 
 impl Position {
@@ -63,8 +62,10 @@ impl Position {
         let placed = mv.promotion().map_or(piece, |kind| Piece::new(us, kind));
         self.board.put(to, placed);
         key ^= zobrist::piece(placed, to);
-        if mv.kind() == MoveKind::Castling {
-            let (rook_from, rook_to) = castling_rook(to);
+        if mv.kind() == MoveKind::Castling
+            && let Some(path) = CastlingPath::ending_on(to)
+        {
+            let (rook_from, rook_to) = (path.rook_from, path.rook_to);
             let rook = Piece::new(us, PieceKind::Rook);
             self.board.remove(rook_from);
             self.board.put(rook_to, rook);
@@ -132,9 +133,10 @@ impl Position {
         self.board.put(from, piece);
         match mv.kind() {
             MoveKind::Castling => {
-                let (rook_from, rook_to) = castling_rook(to);
-                if let Some(rook) = self.board.remove(rook_to) {
-                    self.board.put(rook_from, rook);
+                if let Some(path) = CastlingPath::ending_on(to)
+                    && let Some(rook) = self.board.remove(path.rook_to)
+                {
+                    self.board.put(path.rook_from, rook);
                 }
             }
             MoveKind::EnPassant => {
@@ -210,31 +212,15 @@ impl Position {
     }
 }
 
-/// The squares the rook leaves and reaches when the king castles to `king_to`: h to f for O-O,
-/// a to d for O-O-O.
-pub(super) fn castling_rook(king_to: Square) -> (Square, Square) {
-    let rank = king_to.rank();
-    let (from, to) = if king_to.file() == File::G {
-        (File::H, File::F)
-    } else {
-        (File::A, File::D)
-    };
-    (
-        Square::from_coords(from, rank),
-        Square::from_coords(to, rank),
-    )
-}
-
 /// `rights` without every right whose king or rook starts on `sq`: a move from or to that square
 /// means the piece has moved or has been captured.
 fn without_rights_on(mut rights: CastlingRights, sq: Square) -> CastlingRights {
     if rights == CastlingRights::NONE {
         return rights;
     }
-    for (color, side) in RIGHTS {
-        let (king, rook) = castling_squares(color, side);
-        if sq == king || sq == rook {
-            rights.remove(color, side);
+    for path in CastlingPath::ALL {
+        if sq == path.king_from || sq == path.rook_from {
+            rights.remove(path.color, path.side);
         }
     }
     rights
@@ -245,7 +231,7 @@ mod tests {
     //! Making and taking back each kind of move, the null move, and the state they leave.
 
     use super::*;
-    use crate::types::Rank;
+    use crate::types::{File, Rank};
 
     /// Kiwipete, a position with every kind of move.
     const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";

@@ -6,7 +6,7 @@
 use std::error::Error;
 use std::fmt::{self, Write as _};
 
-use super::{Position, RIGHTS};
+use super::Position;
 use crate::board_state::BoardState;
 use crate::types::{CastlingRights, Color, File, Piece, PieceKind, Rank, Side, Square};
 
@@ -177,7 +177,7 @@ impl Position {
         if castling == CastlingRights::NONE {
             fen.push('-');
         }
-        for (color, side) in RIGHTS {
+        for (color, side) in CastlingRights::EACH {
             if castling.has(color, side) {
                 fen.push(castling_letter(color, side));
             }
@@ -221,22 +221,6 @@ const fn castling_letter(color: Color, side: Side) -> char {
         (Color::Black, Side::King) => 'k',
         (Color::Black, Side::Queen) => 'q',
     }
-}
-
-/// The squares of the king and the rook of a castling right before castling.
-pub(super) const fn castling_squares(color: Color, side: Side) -> (Square, Square) {
-    let rank = match color {
-        Color::White => Rank::R1,
-        Color::Black => Rank::R8,
-    };
-    let rook_file = match side {
-        Side::King => File::H,
-        Side::Queen => File::A,
-    };
-    (
-        Square::from_coords(File::E, rank),
-        Square::from_coords(rook_file, rank),
-    )
 }
 
 /// Parses the piece placement: ranks 8 to 1 separated by `/`, each a run of piece letters and
@@ -285,11 +269,11 @@ fn parse_castling(field: &str) -> Result<CastlingRights, FenError> {
     if field == "-" {
         return Ok(CastlingRights::NONE);
     }
-    // Each letter may appear once, in the order of `RIGHTS`, so the letters are taken off the
+    // Each letter may appear once, in the order of `CastlingRights::EACH`, so the letters are taken off the
     // front of the field in that order and nothing may be left.
     let mut rest = field;
     let mut rights = CastlingRights::ALL;
-    for (color, side) in RIGHTS {
+    for (color, side) in CastlingRights::EACH {
         match rest.strip_prefix(castling_letter(color, side)) {
             Some(after) => rest = after,
             None => rights.remove(color, side),

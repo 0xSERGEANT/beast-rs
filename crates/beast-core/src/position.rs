@@ -23,17 +23,9 @@ use crate::attacks;
 use crate::bitboard::Bitboard;
 use crate::board_state::BoardState;
 use crate::types::{
-    CastlingRights, Color, Key, Move, Phase, Piece, PieceKind, Ply, Side, Square, SquareSet,
+    CastlingRights, Color, Key, Move, Phase, Piece, PieceKind, Ply, Square, SquareSet,
 };
 use crate::zobrist;
-
-/// Every castling right by color and side, in the order of their bits.
-const RIGHTS: [(Color, Side); 4] = [
-    (Color::White, Side::King),
-    (Color::White, Side::Queen),
-    (Color::Black, Side::King),
-    (Color::Black, Side::Queen),
-];
 
 /// The last change that led to a position, which decides what may take it back (ADR 0021).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -283,7 +275,7 @@ impl Position {
             }
         }
         let mut castling = CastlingRights::ALL;
-        for (color, side) in RIGHTS {
+        for (color, side) in CastlingRights::EACH {
             if !self.state.castling.has(!color, side) {
                 castling.remove(color, side);
             }

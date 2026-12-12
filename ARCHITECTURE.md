@@ -21,7 +21,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 `crates/beast-core/src/types/` (`beast_core::types`) holds chess concepts as newtypes and enums;
 nothing in it knows how the board is stored. One file per concept: `color.rs`, `piece.rs`,
 `square.rs` (`Square`, `File`, `Rank`), `square_set.rs`, `moves.rs` (`Move`, `MoveKind`,
-`MoveList`), `castling.rs` (`CastlingRights`, `Side`), `score.rs`, `tapered.rs` (`Phase`,
+`MoveList`), `castling.rs` (`CastlingRights`, `Side`, and the crate-internal `CastlingPath`), `score.rs`, `tapered.rs` (`Phase`,
 `TaperedScore`), `depth.rs` (`Depth`, `Ply`), `key.rs` (`Key`, the Zobrist key that only
 `beast-core` builds and that reads back as bits through `get`;
 [ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
@@ -49,6 +49,11 @@ Invariants:
   `PieceKind::letter` and `PieceKind::from_letter`, which FEN, UCI and SAN use, and the promotion
   pieces in one list that both encodes and decodes the promotion bits of a `Move`.
   `parse_uci_move` compares the fields of the legal moves, not the text `to_uci` prints.
+- The squares of castling are kept once, in the `CastlingPath` table of `types/castling.rs`: for
+  each color and side the king and rook squares before and after, the squares that must be empty
+  and the squares the king must not pass or land on under attack. The FEN parser, the rules of a
+  valid position, the move generator and make/unmake read it, so no rule of the game depends on
+  the FEN parser.
 - Every `u16` decodes to a valid `Move`, and `Move::from_bits`/`Move::bits` keep all 16 bits.
   Equality compares the bits, and every constructor writes 0 into the bits its kind does not use,
   so a move with stray promotion bits is never legal

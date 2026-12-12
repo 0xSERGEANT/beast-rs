@@ -14,6 +14,7 @@ mod square;
 mod square_set;
 mod tapered;
 
+pub(crate) use castling::CastlingPath;
 pub use castling::{CastlingRights, Side};
 pub use color::Color;
 pub use depth::{Depth, Ply};

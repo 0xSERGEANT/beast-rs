@@ -8,11 +8,12 @@
 //! the king moves. King moves and en passant captures are tested by looking at the attacks on the
 //! king after the move.
 
-use super::fen::castling_squares;
 use super::{Position, piece_attacks};
 use crate::attacks;
 use crate::bitboard::Bitboard;
-use crate::types::{Color, File, Move, MoveKind, MoveList, Piece, PieceKind, Rank, Side, Square};
+use crate::types::{
+    CastlingPath, Color, Move, MoveKind, MoveList, Piece, PieceKind, Rank, Side, Square,
+};
 
 /// The private half of [`GenKind`]: it seals the trait and tells the generator what a category
 /// holds.
@@ -136,9 +137,11 @@ impl Position {
                     Bitboard::from_square(Square::from_coords(mv.to().file(), mv.from().rank()));
             }
             MoveKind::Castling => {
-                let (rook_from, rook_to) = super::make::castling_rook(mv.to());
-                rook_move = Bitboard::from_square(rook_from) | Bitboard::from_square(rook_to);
-                occupied ^= rook_move;
+                if let Some(path) = CastlingPath::ending_on(mv.to()) {
+                    rook_move =
+                        Bitboard::from_square(path.rook_from) | Bitboard::from_square(path.rook_to);
+                    occupied ^= rook_move;
+                }
             }
             MoveKind::Normal | MoveKind::Promotion => {}
         }
@@ -337,21 +340,16 @@ impl Position {
             if !self.state.castling.has(us, side) {
                 continue;
             }
-            let (king, rook) = castling_squares(us, side);
-            if !(Bitboard::between(king, rook) & occupied).is_empty() {
+            let path = CastlingPath::of(us, side);
+            if !(Bitboard::from_square_set(path.empty) & occupied).is_empty() {
                 continue;
             }
-            let (passed, landing) = match side {
-                Side::King => (File::F, File::G),
-                Side::Queen => (File::D, File::C),
-            };
-            let rank = king.rank();
-            let safe = [passed, landing].into_iter().all(|file| {
-                let sq = Square::from_coords(file, rank);
-                (self.attackers(sq, occupied) & enemy).is_empty()
-            });
+            let safe = path
+                .safe
+                .iter()
+                .all(|sq| (self.attackers(sq, occupied) & enemy).is_empty());
             if safe {
-                out.push(Move::new_castling(king, Square::from_coords(landing, rank)));
+                out.push(Move::new_castling(path.king_from, path.king_to));
             }
         }
     }

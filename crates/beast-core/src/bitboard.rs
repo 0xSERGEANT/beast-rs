@@ -152,6 +152,11 @@ impl Bitboard {
         Self((self.0 >> 1) & !FILE_H)
     }
 
+    /// The squares of `set` as a mask.
+    pub(crate) const fn from_square_set(set: SquareSet) -> Self {
+        Self(set.bits())
+    }
+
     /// The same squares as the public, opaque [`SquareSet`].
     pub(crate) const fn to_square_set(self) -> SquareSet {
         SquareSet::from_bits(self.0)
