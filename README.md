@@ -4,8 +4,9 @@ beast-rs is a UCI chess engine written in Rust with an adjustable playing style.
 
 ## Development
 
-Requires [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml` is installed
-automatically on the first `cargo` command.
+Requires [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml`, with the
+`rustfmt`, `clippy` and `llvm-tools` components, is installed automatically on the first `cargo`
+command.
 
 | Command | What it does |
 | --- | --- |
@@ -14,11 +15,12 @@ automatically on the first `cargo` command.
 | `cargo xtask docs` | checks that `docs/ua/` and `docs/en/` mirror each other (same files; same headings per level, tables and code blocks) and that relative links in Markdown files resolve |
 | `cargo xtask proptest-random` | runs the tests of `beast-core` with a new proptest seed and prints it first; `PROPTEST_RNG_SEED=<seed> cargo test -p beast-core` repeats a failure ([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)) |
 | `cargo xtask perft-deep` | runs the depth 6 perft tests of `beast-core` in release mode; they are too slow for the debug build of the ordinary test run, which skips them |
+| `cargo xtask coverage` | runs the tests of `beast-core` once under `cargo-llvm-cov`, prints the region, function and line coverage of each file and writes an HTML report to `target/llvm-cov/html/`; no threshold yet. Needs `cargo install cargo-llvm-cov --version 0.9.4 --locked` ([ADR 0029](docs/en/decisions/0029-coverage-with-cargo-llvm-cov.md)) |
 | `cargo xtask fuzz-smoke` | lints the fuzz targets in `fuzz/` and runs each one from an empty corpus with a fixed libFuzzer seed and 200 000 runs; needs `cargo-fuzz` and the nightly named in `fuzz/rust-toolchain.toml` ([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `cargo xtask verify` on every push
-to `main` and on every pull request, and `cargo xtask proptest-random`, `cargo xtask perft-deep` and
-`cargo xtask fuzz-smoke` as separate jobs. `verify` always uses the fixed seed, so only the `proptest-random` job can fail
+to `main` and on every pull request, and `cargo xtask proptest-random`, `cargo xtask perft-deep`,
+`cargo xtask fuzz-smoke` and `cargo xtask coverage` as separate jobs. `verify` always uses the fixed seed, so only the `proptest-random` job can fail
 on a case that no earlier run reached; its log names the seed.
 
 ### Fuzzing
