@@ -399,7 +399,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::position::LastChange;
+    use crate::testing::position;
 
     /// Positions with every kind of move: the starting position, Kiwipete, positions 3 to 6 of
     /// the Chess Programming Wiki perft page, a position in check, one in double check, and one
@@ -415,11 +415,6 @@ mod tests {
         "4k3/8/8/8/1b6/8/8/4K2r w - - 0 1",
         "1r2k3/P1P5/8/8/8/8/6p1/4K2R b K - 0 1",
     ];
-
-    /// The position of `fen`, which the tests know to be valid.
-    fn position(fen: &str) -> Position {
-        Position::from_fen(fen).unwrap_or_else(|err| panic!("{fen}: {err}"))
-    }
 
     /// The moves of category `G` as a set.
     fn moves<G: GenKind>(position: &Position) -> HashSet<Move> {
@@ -609,12 +604,19 @@ mod tests {
             for mv in moves::<All>(&position) {
                 let gives_check = position.gives_check(mv);
                 let captured = position.captured_piece(mv);
+                let them = !position.side_to_move();
+                let count =
+                    |position: &Position| PieceKind::ALL.map(|k| position.pieces(them, k).len());
+                let before = count(&position);
                 position.make_move(mv);
                 assert_eq!(position.in_check(), gives_check, "{mv} in {fen}");
-                let LastChange::Move { captured: made, .. } = position.state.last_change else {
-                    panic!("make_move({mv}) did not record a move in {fen}");
-                };
-                assert_eq!(made.map(Piece::kind), captured, "{mv} in {fen}");
+                let after = count(&position);
+                let lost = PieceKind::ALL
+                    .into_iter()
+                    .zip(before.into_iter().zip(after))
+                    .find(|&(_, (before, after))| after < before)
+                    .map(|(kind, _)| kind);
+                assert_eq!(lost, captured, "{mv} in {fen}");
                 position.unmake_move();
             }
         }
@@ -665,18 +667,15 @@ mod tests {
                     break;
                 };
                 let gives_check = position.gives_check(mv);
-                before.push((position.board.clone(), position.state, position.side));
+                before.push(position.snapshot());
                 position.make_move(mv);
                 prop_assert_eq!(position.in_check(), gives_check);
                 prop_assert_eq!(position.key().get(), position.compute_key());
             }
-            while let Some((board, state, side)) = before.pop() {
+            while let Some(snapshot) = before.pop() {
                 position.unmake_move();
-                prop_assert_eq!(&position.board, &board);
-                prop_assert_eq!(position.state, state);
-                prop_assert_eq!(position.side, side);
+                prop_assert_eq!(position.snapshot(), snapshot);
             }
-            prop_assert_eq!(position.history.len(), 0);
         }
     }
 }

@@ -44,6 +44,22 @@ enum LastChange {
     },
 }
 
+/// One invariant of a single position, as [`Position::broken_invariant`] names the first one that
+/// fails, in the order it checks them.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Invariant {
+    /// The bitboards and the mailbox disagree.
+    Board,
+    /// The position breaks a rule of ADR 0018; the error names the rule.
+    Rules(FenError),
+    /// The en passant square allows no legal capture (ADR 0015).
+    EnPassant,
+    /// The stored key differs from the key computed from scratch.
+    Key,
+    /// The stored checkers differ from the checkers computed from scratch.
+    Checkers,
+}
+
 /// What a position knows beyond the placement and the side to move: the part that `make_move`
 /// cannot undo from the move alone, so every made move pushes the previous one on a stack
 /// (ADR 0005).
@@ -128,7 +144,7 @@ impl Position {
             .filter(|&sq| self.en_passant_is_legal(sq));
         self.state.key = self.compute_key();
         self.state.checkers = self.compute_checkers();
-        debug_assert!(self.invariants_hold(), "{self:?} is not valid");
+        debug_assert_eq!(self.broken_invariant(), None, "{self:?} is not valid");
         self
     }
 
@@ -421,19 +437,49 @@ impl Position {
             & self.board.occupied_by(!self.side)
     }
 
-    /// The invariants of section 7 of the design doc that a single position can show: the
-    /// bitboards agree with the mailbox, the position satisfies the rules of ADR 0018, a stored
-    /// en passant square allows a legal capture (ADR 0015), and the stored key and checkers equal
-    /// the ones computed from scratch. Checked with `debug_assert!` after every change.
-    fn invariants_hold(&self) -> bool {
-        self.board.is_consistent()
-            && self.check_rules().is_ok()
-            && self
-                .state
-                .en_passant
-                .is_none_or(|sq| self.en_passant_is_legal(sq))
-            && self.state.key == self.compute_key()
-            && self.state.checkers == self.compute_checkers()
+    /// The first invariant of section 7 of the design doc that the position breaks, or `None`:
+    /// the bitboards agree with the mailbox, the position satisfies the rules of ADR 0018, a
+    /// stored en passant square allows a legal capture (ADR 0015), and the stored key and
+    /// checkers equal the ones computed from scratch. Checked with `debug_assert_eq!` after every
+    /// change.
+    ///
+    /// The order matters: the rules come first and check that each side has one king, which the
+    /// later checks assume.
+    fn broken_invariant(&self) -> Option<Invariant> {
+        if !self.board.is_consistent() {
+            return Some(Invariant::Board);
+        }
+        if let Err(rule) = self.check_rules() {
+            return Some(Invariant::Rules(rule));
+        }
+        if self
+            .state
+            .en_passant
+            .is_some_and(|sq| !self.en_passant_is_legal(sq))
+        {
+            return Some(Invariant::EnPassant);
+        }
+        if self.state.key != self.compute_key() {
+            return Some(Invariant::Key);
+        }
+        if self.state.checkers != self.compute_checkers() {
+            return Some(Invariant::Checkers);
+        }
+        None
+    }
+
+    /// Every field of the position, the history included, for tests that check that a change was
+    /// taken back exactly. The pattern names each field without `..`, so a field added later does
+    /// not compile until it is part of the snapshot.
+    #[cfg(test)]
+    fn snapshot(&self) -> (BoardState, Color, StateInfo, Vec<StateInfo>) {
+        let Self {
+            board,
+            side,
+            state,
+            history,
+        } = self;
+        (board.clone(), *side, *state, history.clone())
     }
 }
 
@@ -483,19 +529,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::types::{File, MoveList, Rank};
-
-    /// The square named like `e4`.
-    fn sq(name: &str) -> Square {
-        let bytes = name.as_bytes();
-        match (
-            File::from_index(bytes[0] - b'a'),
-            Rank::from_index(bytes[1] - b'1'),
-        ) {
-            (Some(file), Some(rank)) => Square::from_coords(file, rank),
-            _ => panic!("bad square {name}"),
-        }
-    }
+    use crate::testing::{KIWIPETE, ply, position, sq};
+    use crate::types::MoveList;
 
     /// The set of the named squares.
     fn set(names: &[&str]) -> SquareSet {
@@ -504,21 +539,11 @@ mod tests {
         })
     }
 
-    /// The position of `fen`, which the tests know to be valid.
-    fn position(fen: &str) -> Position {
-        Position::from_fen(fen).unwrap_or_else(|err| panic!("{fen}: {err}"))
-    }
-
     /// Plays the moves named like `g1f3`, none of them special.
     fn play(position: &mut Position, moves: &[&str]) {
         for uci in moves {
             position.make_move(Move::new(sq(&uci[..2]), sq(&uci[2..])));
         }
-    }
-
-    /// The plies-from-root argument of the repetition tests.
-    fn ply(n: u16) -> Ply {
-        Ply::new(n).unwrap_or(Ply::MAX)
     }
 
     /// The starting position answers the board queries.
@@ -661,6 +686,188 @@ mod tests {
         "4k3/2p5/1n6/3P4/8/2N5/8/4K3 w - - 0 1",
         "r3k3/8/8/8/8/8/8/4K2R w Kq - 0 1",
     ];
+
+    /// A position for the equality tests: every FEN field can change on its own.
+    const EQUALITY_BASE: &str = "r3k2r/8/8/3pP3/8/8/8/R3K2R w KQkq - 3 20";
+
+    /// Two positions that differ in one FEN field are not equal, and a position equals itself
+    /// read again from its FEN.
+    #[test]
+    fn equality_compares_every_fen_field() {
+        let base = position(EQUALITY_BASE);
+        assert_eq!(base, position(EQUALITY_BASE));
+        for (field, fen) in [
+            ("placement", "r3k2r/8/8/3pP3/8/8/P7/R3K2R w KQkq - 3 20"),
+            ("side", "r3k2r/8/8/3pP3/8/8/8/R3K2R b KQkq - 3 20"),
+            ("castling", "r3k2r/8/8/3pP3/8/8/8/R3K2R w Kkq - 3 20"),
+            ("en passant", "r3k2r/8/8/3pP3/8/8/8/R3K2R w KQkq d6 3 20"),
+            ("halfmove clock", "r3k2r/8/8/3pP3/8/8/8/R3K2R w KQkq - 4 20"),
+            (
+                "fullmove number",
+                "r3k2r/8/8/3pP3/8/8/8/R3K2R w KQkq - 3 21",
+            ),
+        ] {
+            assert_ne!(base, position(fen), "{field}");
+        }
+    }
+
+    /// Equality leaves out the history: a position reached by a move or a null move equals the
+    /// same position read from its FEN.
+    #[test]
+    fn equality_ignores_the_history() {
+        let mut played = Position::startpos();
+        play(&mut played, &["e2e4"]);
+        assert_eq!(played, position(&played.to_fen()));
+        played.make_null();
+        assert_eq!(played, position(&played.to_fen()));
+    }
+
+    /// Valid positions break no invariant.
+    #[test]
+    fn valid_positions_keep_every_invariant() {
+        for position in [Position::startpos(), position(KIWIPETE)] {
+            assert_eq!(position.broken_invariant(), None, "{position:?}");
+        }
+    }
+
+    /// A mailbox that disagrees with the bitboards breaks the board invariant.
+    #[test]
+    fn invariant_board() {
+        let mut broken = Position::startpos();
+        broken
+            .board
+            .overwrite_mailbox(sq("e4"), Some(Piece::WhiteQueen));
+        assert_eq!(broken.broken_invariant(), Some(Invariant::Board));
+    }
+
+    /// A second king breaks the king rule, and the check stops there instead of looking for the
+    /// king of the side to move.
+    #[test]
+    fn invariant_rules_with_two_kings() {
+        let mut broken = Position::startpos();
+        broken.board.put(sq("e4"), Piece::WhiteKing);
+        assert_eq!(
+            broken.broken_invariant(),
+            Some(Invariant::Rules(FenError::Kings))
+        );
+    }
+
+    /// A castling right without its rook breaks the castling rule.
+    #[test]
+    fn invariant_rules_with_a_missing_rook() {
+        let mut broken = Position::startpos();
+        assert!(broken.board.remove(sq("h1")).is_some());
+        assert_eq!(
+            broken.broken_invariant(),
+            Some(Invariant::Rules(FenError::Castling))
+        );
+    }
+
+    /// An en passant square after a double step that no pawn can capture on breaks the en passant
+    /// invariant, although the double step itself is possible.
+    #[test]
+    fn invariant_en_passant() {
+        let mut broken = position("4k3/8/8/8/4P3/8/8/4K3 b - - 0 1");
+        broken.state.en_passant = Some(sq("e3"));
+        assert_eq!(broken.check_rules(), Ok(()));
+        assert_eq!(broken.broken_invariant(), Some(Invariant::EnPassant));
+    }
+
+    /// A stored key that differs from the key computed from scratch breaks the key invariant.
+    #[test]
+    fn invariant_key() {
+        let mut broken = Position::startpos();
+        broken.state.key ^= 1;
+        assert_eq!(broken.broken_invariant(), Some(Invariant::Key));
+    }
+
+    /// Stored checkers that differ from the ones computed from scratch break the checkers
+    /// invariant.
+    #[test]
+    fn invariant_checkers() {
+        let mut broken = Position::startpos();
+        broken.state.checkers = Bitboard::from_square(sq("e8"));
+        assert_eq!(broken.broken_invariant(), Some(Invariant::Checkers));
+    }
+
+    /// The castling letters of the four bits of `bits`, in FEN order, or `-`.
+    fn castling_field(bits: u16) -> String {
+        let letters: String = "KQkq"
+            .chars()
+            .enumerate()
+            .filter(|&(bit, _)| bits >> bit & 1 != 0)
+            .map(|(_, letter)| letter)
+            .collect();
+        if letters.is_empty() {
+            "-".to_owned()
+        } else {
+            letters
+        }
+    }
+
+    /// The FEN of `position` with field `field` replaced by a value chosen by `value`: a piece
+    /// taken off the board, the other side, other castling rights, another en passant square, or
+    /// other counters.
+    fn with_one_field_changed(position: &Position, field: usize, value: u16) -> String {
+        if field == 0 {
+            let mut changed = position.clone();
+            let square = Square::from_low_bits((value % 64).try_into().unwrap_or_default());
+            if changed
+                .board
+                .piece_on(square)
+                .is_some_and(|p| p.kind() != PieceKind::King)
+            {
+                changed.board.remove(square);
+            }
+            return changed.to_fen();
+        }
+        let fen = position.to_fen();
+        let mut fields: Vec<String> = fen.split(' ').map(str::to_owned).collect();
+        fields[field] = match field {
+            1 if fields[1] == "w" => "b".to_owned(),
+            1 => "w".to_owned(),
+            2 => castling_field(value),
+            3 if value % 9 == 8 => "-".to_owned(),
+            3 => {
+                let file = "abcdefgh"
+                    .chars()
+                    .nth(usize::from(value % 8))
+                    .unwrap_or('a');
+                let rank = if value.is_multiple_of(2) { 3 } else { 6 };
+                format!("{file}{rank}")
+            }
+            _ => value.to_string(),
+        };
+        fields.join(" ")
+    }
+
+    proptest! {
+        #![proptest_config(crate::types::proptest::config())]
+
+        /// Equality is FEN equality: along random games, a position equals itself read from its
+        /// FEN, and a copy with one FEN field changed is equal exactly when its FEN is.
+        #[test]
+        fn equal_exactly_when_the_fen_is_equal(
+            kiwipete: bool,
+            choices in prop::collection::vec(any::<usize>(), 0..30),
+            field in 0_usize..6,
+            value: u16,
+        ) {
+            let mut played = if kiwipete { position(KIWIPETE) } else { Position::startpos() };
+            for choice in choices {
+                let mut moves = MoveList::new();
+                played.generate::<crate::position::All>(&mut moves);
+                let Some(mv) = moves.iter().nth(choice % moves.len().max(1)) else {
+                    break;
+                };
+                played.make_move(mv);
+            }
+            prop_assert_eq!(&position(&played.to_fen()), &played);
+            if let Ok(changed) = Position::from_fen(&with_one_field_changed(&played, field, value)) {
+                prop_assert_eq!(changed == played, changed.to_fen() == played.to_fen(), "{:?}", changed);
+            }
+        }
+    }
 
     proptest! {
         #![proptest_config(crate::types::proptest::config())]

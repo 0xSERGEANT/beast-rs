@@ -32,6 +32,9 @@ cases, unless `PROPTEST_RNG_SEED` names another, and no `proptest-regressions` f
 property test finds becomes a named unit test
 ([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)).
 `cargo xtask proptest-random` runs them with a new seed and prints it first.
+The helpers that tests of several files need live once, in the test-only module
+`crates/beast-core/src/testing.rs`: every square and file, a square by file and rank or by name,
+a position from a FEN the test knows to be valid, the Kiwipete FEN, and a ply.
 That `Depth` and `Ply` do not mix is a `compile_fail` doctest on `Depth`.
 
 Invariants:
@@ -147,8 +150,10 @@ and the queen promotions, `Quiets` everything else, so the two never overlap and
 from outside the generator against the generated list, and `make_move` asserts it in debug
 builds.
 
-Invariants (section 7 of the design doc), checked with `debug_assert!` after every change and by
-tests:
+Invariants (section 7 of the design doc), checked with `debug_assert_eq!` after every change and
+by tests. The check returns the first invariant it finds broken (board, a rule of ADR 0018, en
+passant, key, checkers, in this order) and the assertion prints the FEN; a unit test breaks each
+one in a copy of a valid position and expects exactly that invariant:
 
 - `make_move(m)` followed by `unmake_move()` restores the position bit for bit, key included.
 - The incrementally updated key equals the key computed from scratch.
@@ -160,15 +165,19 @@ tests:
   ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)). `from_fen` reports the first rule
   broken, and the invariant check calls the same function, so no valid position overflows the
   256 moves of a `MoveList`.
-- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history. Both
-  move counters live in `StateInfo` and saturate at 65535, so this holds at their limits too.
+- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history, so
+  `p == q` exactly when `to_fen(p) == to_fen(q)`, which a proptest checks on copies of random
+  positions with one FEN field changed. Both move counters live in `StateInfo` and saturate at
+  65535, so this holds at their limits too.
 - `from_fen` accepts only the form `to_fen` prints, so `to_fen(from_fen(s)) == s` for every
   accepted `s`, except that an en passant square without a legal capture becomes `-`
   ([ADR 0019](docs/en/decisions/0019-canonical-fen-and-saturating-counters.md)).
 
 Besides the unit tests of each file, a proptest in `position/movegen.rs` plays random games from
 fixed positions with a fixed seed and checks every invariant above in each position, together
-with the categories and `gives_check`.
+with the categories and `gives_check`. The tests that take moves back compare a test-only
+snapshot of every field of `Position`, which names each field, so a field added later is compared
+as soon as it compiles.
 
 `crates/beast-core/tests/perft.rs` counts the leaves of the legal move tree through the public
 API and compares them with the Chess Programming Wiki values for the starting position, Kiwipete

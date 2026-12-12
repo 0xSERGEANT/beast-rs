@@ -255,18 +255,25 @@ mod tests {
     //! UCI and SAN parsing: every kind of move, disambiguation and the errors.
 
     use super::*;
-
-    /// Kiwipete, a position with every kind of move.
-    const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
-
-    /// The position of `fen`, which the tests know to be valid.
-    fn position(fen: &str) -> Position {
-        Position::from_fen(fen).unwrap_or_else(|err| panic!("{fen}: {err}"))
-    }
+    use crate::testing::{KIWIPETE, position};
 
     /// The UCI text of the SAN move `san` in `fen`, or the error.
     fn san(fen: &str, san: &str) -> Result<String, MoveParseError> {
         position(fen).parse_san(san).map(Move::to_uci)
+    }
+
+    /// Bishop moves read with the letter `B`, with a capture mark and with the origin file when
+    /// two bishops on squares of one color reach the same square.
+    #[test]
+    fn san_bishop_moves() {
+        assert_eq!(san(KIWIPETE, "Bxa6"), Ok("e2a6".to_owned()));
+        assert_eq!(san(KIWIPETE, "Bh6"), Ok("d2h6".to_owned()));
+        assert_eq!(san(KIWIPETE, "Ba6"), Err(MoveParseError::Illegal));
+        let bishops = "4k3/8/8/8/8/8/8/B1B1K3 w - - 0 1";
+        assert_eq!(san(bishops, "Bb2"), Err(MoveParseError::Ambiguous));
+        assert_eq!(san(bishops, "Bab2"), Ok("a1b2".to_owned()));
+        assert_eq!(san(bishops, "Bcb2"), Ok("c1b2".to_owned()));
+        assert_eq!(san(bishops, "Bd2"), Ok("c1d2".to_owned()));
     }
 
     /// UCI moves parse into the legal move with the right kind.

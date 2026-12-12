@@ -36,12 +36,8 @@ mod tests {
 
     use super::*;
     use crate::generator;
+    use crate::testing::{files, squares};
     use crate::types::{Color, PieceKind, Side};
-
-    /// Every square of the board.
-    fn squares() -> impl Iterator<Item = Square> {
-        (0..64).filter_map(Square::from_index)
-    }
 
     /// Every piece.
     fn pieces() -> impl Iterator<Item = Piece> {
@@ -56,11 +52,6 @@ mod tests {
             ]
             .map(|kind| Piece::new(color, kind))
         })
-    }
-
-    /// Every file.
-    fn files() -> impl Iterator<Item = File> {
-        (0..8).filter_map(File::from_index)
     }
 
     /// The four sets that each hold a single right, in the order of [`CastlingRights::EACH`].

@@ -184,25 +184,16 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::testing::{at, squares};
 
     /// Any set of squares.
     fn any_set() -> impl Strategy<Value = SquareSet> {
         any::<u64>().prop_map(SquareSet::from_bits)
     }
 
-    /// The square on `file` and `rank`.
-    fn sq(file: File, rank: Rank) -> Square {
-        Square::from_coords(file, rank)
-    }
-
     /// The set of the given squares.
     fn set(squares: &[Square]) -> SquareSet {
         SquareSet::from_bits(squares.iter().fold(0, |bits, sq| bits | 1 << sq.index()))
-    }
-
-    /// Every square of the board, a1 to h8.
-    fn squares() -> impl Iterator<Item = Square> {
-        (0..64).filter_map(Square::from_index)
     }
 
     proptest! {
@@ -275,9 +266,9 @@ mod tests {
     /// Pawns move up for White and down for Black; the last rank drops off.
     #[test]
     fn forward_shifts_toward_the_opponent() {
-        let e4 = set(&[sq(File::E, Rank::R4)]);
-        assert_eq!(e4.forward(Color::White), set(&[sq(File::E, Rank::R5)]));
-        assert_eq!(e4.forward(Color::Black), set(&[sq(File::E, Rank::R3)]));
+        let e4 = set(&[at(File::E, Rank::R4)]);
+        assert_eq!(e4.forward(Color::White), set(&[at(File::E, Rank::R5)]));
+        assert_eq!(e4.forward(Color::Black), set(&[at(File::E, Rank::R3)]));
         assert_eq!(
             SquareSet::rank(Rank::R8).forward(Color::White),
             SquareSet::EMPTY
@@ -287,9 +278,9 @@ mod tests {
     /// The front span of e4 is e5–e8 for White and e1–e3 for Black.
     #[test]
     fn fill_forward_is_the_front_span() {
-        let e4 = set(&[sq(File::E, Rank::R4)]);
-        let ahead = [Rank::R5, Rank::R6, Rank::R7, Rank::R8].map(|rank| sq(File::E, rank));
-        let behind = [Rank::R1, Rank::R2, Rank::R3].map(|rank| sq(File::E, rank));
+        let e4 = set(&[at(File::E, Rank::R4)]);
+        let ahead = [Rank::R5, Rank::R6, Rank::R7, Rank::R8].map(|rank| at(File::E, rank));
+        let behind = [Rank::R1, Rank::R2, Rank::R3].map(|rank| at(File::E, rank));
         assert_eq!(e4.fill_forward(Color::White), set(&ahead));
         assert_eq!(e4.fill_forward(Color::Black), set(&behind));
     }
@@ -297,17 +288,17 @@ mod tests {
     /// The files next to e are d and f; next to a only b; next to h only g.
     #[test]
     fn adjacent_files_cover_whole_neighbouring_files() {
-        let e4 = set(&[sq(File::E, Rank::R4)]);
+        let e4 = set(&[at(File::E, Rank::R4)]);
         assert_eq!(
             e4.adjacent_files(),
             SquareSet::file(File::D) | SquareSet::file(File::F)
         );
         assert_eq!(
-            set(&[sq(File::A, Rank::R2)]).adjacent_files(),
+            set(&[at(File::A, Rank::R2)]).adjacent_files(),
             SquareSet::file(File::B)
         );
         assert_eq!(
-            set(&[sq(File::H, Rank::R7)]).adjacent_files(),
+            set(&[at(File::H, Rank::R7)]).adjacent_files(),
             SquareSet::file(File::G)
         );
     }

@@ -240,7 +240,10 @@ mod tests {
         let h1 = Square::from_coords(File::H, Rank::R1);
         assert!(position.board.remove(h1).is_some());
         assert_eq!(position.check_rules(), Err(FenError::Castling));
-        assert!(!position.invariants_hold());
+        assert_eq!(
+            position.broken_invariant(),
+            Some(super::super::Invariant::Rules(FenError::Castling))
+        );
     }
 
     /// The pieces White can have at most: the starting set without its pawns, plus `pawns` pawns
@@ -311,7 +314,7 @@ mod tests {
             let position = position.completed();
             let mut moves = MoveList::new();
             position.generate::<All>(&mut moves);
-            prop_assert!(position.invariants_hold(), "{position:?}");
+            prop_assert_eq!(position.broken_invariant(), None, "{:?}", position);
         }
     }
 }

@@ -95,7 +95,7 @@ impl Position {
         self.history.push(self.state);
         self.state = state;
         self.state.checkers = self.compute_checkers();
-        debug_assert!(self.invariants_hold(), "{mv} broke an invariant");
+        debug_assert_eq!(self.broken_invariant(), None, "{mv} led to {self:?}");
     }
 
     /// Takes back the last move made with [`Position::make_move`], restoring the position bit for
@@ -152,9 +152,10 @@ impl Position {
             }
         }
         self.state = previous;
-        debug_assert!(
-            self.invariants_hold(),
-            "taking back {mv} broke an invariant"
+        debug_assert_eq!(
+            self.broken_invariant(),
+            None,
+            "taking back {mv} led to {self:?}"
         );
     }
 
@@ -183,7 +184,11 @@ impl Position {
         self.history.push(self.state);
         self.state = state;
         self.side = !self.side;
-        debug_assert!(self.invariants_hold(), "the null move broke an invariant");
+        debug_assert_eq!(
+            self.broken_invariant(),
+            None,
+            "the null move led to {self:?}"
+        );
     }
 
     /// Takes back the last [`Position::make_null`].
@@ -205,9 +210,10 @@ impl Position {
             .pop()
             .expect("make_null pushed the previous state");
         self.side = !self.side;
-        debug_assert!(
-            self.invariants_hold(),
-            "taking back the null move broke an invariant"
+        debug_assert_eq!(
+            self.broken_invariant(),
+            None,
+            "taking back the null move led to {self:?}"
         );
     }
 }
@@ -231,31 +237,12 @@ mod tests {
     //! Making and taking back each kind of move, the null move, and the state they leave.
 
     use super::*;
-    use crate::types::{File, Rank};
-
-    /// Kiwipete, a position with every kind of move.
-    const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
-
-    /// The square named like `e4`.
-    fn sq(name: &str) -> Square {
-        let bytes = name.as_bytes();
-        let file = File::from_index(bytes[0] - b'a');
-        let rank = Rank::from_index(bytes[1] - b'1');
-        match (file, rank) {
-            (Some(file), Some(rank)) => Square::from_coords(file, rank),
-            _ => panic!("bad square {name}"),
-        }
-    }
+    use crate::testing::{KIWIPETE, position, sq};
 
     /// The promotion from `from` to `to` into `kind`.
     fn promotion(from: &str, to: &str, kind: PieceKind) -> Move {
         Move::new_promotion(sq(from), sq(to), kind)
             .unwrap_or_else(|| panic!("{kind:?} is not a promotion piece"))
-    }
-
-    /// The position of `fen`, which the tests know to be valid.
-    fn position(fen: &str) -> Position {
-        Position::from_fen(fen).unwrap_or_else(|err| panic!("{fen}: {err}"))
     }
 
     /// Plays `moves` from `start`, checks the FEN after each against `fens`, then takes every move
@@ -264,18 +251,15 @@ mod tests {
         let mut position = position(start);
         let mut before = Vec::new();
         for (&mv, fen) in moves.iter().zip(fens) {
-            before.push((position.board.clone(), position.state, position.side));
+            before.push(position.snapshot());
             position.make_move(mv);
             assert_eq!(position.to_fen(), *fen, "after {mv}");
             assert_eq!(position.key(), self::position(fen).key(), "key after {mv}");
         }
-        while let Some((board, state, side)) = before.pop() {
+        while let Some(snapshot) = before.pop() {
             position.unmake_move();
-            assert_eq!(position.board, board);
-            assert_eq!(position.state, state);
-            assert_eq!(position.side, side);
+            assert_eq!(position.snapshot(), snapshot);
         }
-        assert_eq!(position.history, []);
     }
 
     /// A double step without a capturer sets no en passant square; one next to an enemy pawn sets
@@ -364,7 +348,7 @@ mod tests {
     fn null_move() {
         let fen = "rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3";
         let mut position = position(fen);
-        let state = position.state;
+        let before = position.snapshot();
         position.make_null();
         assert_eq!(
             position.to_fen(),
@@ -372,8 +356,7 @@ mod tests {
         );
         assert_eq!(position.key(), self::position(&position.to_fen()).key());
         position.unmake_null();
-        assert_eq!(position.state, state);
-        assert_eq!(position.to_fen(), fen);
+        assert_eq!(position.snapshot(), before);
     }
 
     /// A null move by either side leaves the halfmove clock and the fullmove number as they were.

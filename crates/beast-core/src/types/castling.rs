@@ -166,6 +166,7 @@ mod tests {
     //! moves.
 
     use super::*;
+    use crate::testing::squares;
 
     /// The four castling moves as the FIDE Laws describe them: king, rook, the squares that must
     /// be empty, and the squares that must not be attacked.
@@ -225,7 +226,7 @@ mod tests {
             assert_eq!(path.safe.iter().collect::<Vec<_>>(), safe);
             assert_eq!(between(path.king_from, path.king_to), [path.rook_to]);
         }
-        for sq in (0..64).filter_map(Square::from_index) {
+        for sq in squares() {
             let ends = CastlingPath::ALL.iter().any(|path| path.king_to == sq);
             assert_eq!(CastlingPath::ending_on(sq).is_some(), ends);
         }
