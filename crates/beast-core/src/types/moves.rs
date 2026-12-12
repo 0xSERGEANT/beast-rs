@@ -37,16 +37,14 @@ impl MoveKind {
     ];
 }
 
-/// Promotion pieces, indexed by their 2-bit code in [`Move`].
+/// Promotion pieces, indexed by their 2-bit code in [`Move`]: the only list of them, which both
+/// the encoder and the decoder read.
 const PROMOTIONS: [PieceKind; 4] = [
     PieceKind::Knight,
     PieceKind::Bishop,
     PieceKind::Rook,
     PieceKind::Queen,
 ];
-
-/// UCI letters of the promotion pieces, indexed by the same 2-bit code.
-const PROMOTION_LETTERS: [char; 4] = ['n', 'b', 'r', 'q'];
 
 /// A move with its flags, packed into 16 bits.
 ///
@@ -92,14 +90,16 @@ impl Move {
     /// bishop, rook or queen.
     #[must_use]
     pub const fn new_promotion(from: Square, to: Square, piece: PieceKind) -> Option<Self> {
-        let code = match piece {
-            PieceKind::Knight => 0,
-            PieceKind::Bishop => 1,
-            PieceKind::Rook => 2,
-            PieceKind::Queen => 3,
-            PieceKind::Pawn | PieceKind::King => return None,
-        };
-        Some(Self::pack(from, to, MoveKind::Promotion, code))
+        // The code is the position of `piece` in `PROMOTIONS`, counted in a `u16` so that it needs
+        // no cast into the move.
+        let mut code: u16 = 0;
+        while (code as usize) < PROMOTIONS.len() {
+            if PROMOTIONS[code as usize] as u8 == piece as u8 {
+                return Some(Self::pack(from, to, MoveKind::Promotion, code));
+            }
+            code += 1;
+        }
+        None
     }
 
     /// The move with exactly these 16 bits, in the layout described on [`Move`]; the inverse of
@@ -174,8 +174,8 @@ impl Move {
 impl fmt::Display for Move {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}{}", self.from(), self.to())?;
-        if self.kind() == MoveKind::Promotion {
-            f.write_char(PROMOTION_LETTERS[self.promotion_code()])?;
+        if let Some(piece) = self.promotion() {
+            f.write_char(piece.letter())?;
         }
         Ok(())
     }

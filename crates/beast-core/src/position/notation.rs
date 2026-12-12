@@ -53,16 +53,25 @@ impl Position {
     /// if it is but the move is not legal here.
     pub fn parse_uci_move(&self, s: &str) -> Result<Move, MoveParseError> {
         let bytes = s.as_bytes();
-        let well_formed = matches!(bytes.len(), 4 | 5)
-            && square(&bytes[..2]).is_some()
-            && square(&bytes[2..4]).is_some()
-            && bytes.get(4).is_none_or(|letter| b"nbrq".contains(letter));
-        if !well_formed {
+        let (squares, promotion) = match bytes.len() {
+            4 => (bytes, Some(None)),
+            5 => (
+                &bytes[..4],
+                PieceKind::from_letter(char::from(bytes[4]))
+                    .filter(|&kind| !matches!(kind, PieceKind::Pawn | PieceKind::King))
+                    .map(Some),
+            ),
+            _ => return Err(MoveParseError::Syntax),
+        };
+        let (from, to) = (square(&squares[..2]), square(&squares[2..]));
+        let (Some(from), Some(to), Some(promotion)) = (from, to, promotion) else {
             return Err(MoveParseError::Syntax);
-        }
+        };
+        // The fields are compared, not the text `to_uci` prints, so a wrong printer cannot hide a
+        // wrong parser.
         self.legal_moves()
             .iter()
-            .find(|mv| mv.to_uci() == s)
+            .find(|mv| mv.from() == from && mv.to() == to && mv.promotion() == promotion)
             .ok_or(MoveParseError::Illegal)
     }
 
@@ -231,17 +240,14 @@ fn rank_of(digit: u8) -> Option<Rank> {
     Rank::from_index(digit.checked_sub(b'1')?)
 }
 
-/// The piece of an uppercase SAN letter: `N`, `B`, `R`, `Q` or `K`. SAN writes no letter for a
-/// pawn, so `P` is not one.
-const fn piece_of(letter: u8) -> Option<PieceKind> {
-    match letter {
-        b'N' => Some(PieceKind::Knight),
-        b'B' => Some(PieceKind::Bishop),
-        b'R' => Some(PieceKind::Rook),
-        b'Q' => Some(PieceKind::Queen),
-        b'K' => Some(PieceKind::King),
-        _ => None,
+/// The piece of an upper-case SAN letter: `N`, `B`, `R`, `Q` or `K`, the letters of
+/// [`PieceKind::letter`] in upper case. SAN writes no letter for a pawn, so `P` is not one.
+fn piece_of(letter: u8) -> Option<PieceKind> {
+    if !letter.is_ascii_uppercase() {
+        return None;
     }
+    PieceKind::from_letter(char::from(letter.to_ascii_lowercase()))
+        .filter(|&kind| kind != PieceKind::Pawn)
 }
 
 #[cfg(test)]
@@ -285,6 +291,64 @@ mod tests {
             en_passant.parse_uci_move("e5d6").map(Move::kind),
             Ok(MoveKind::EnPassant)
         );
+    }
+
+    /// Each of the four promotions prints its own letter, and the letter reads back as the same
+    /// move.
+    #[test]
+    fn uci_promotion_letters() {
+        let position = position("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+        for (uci, kind) in [
+            ("a7a8n", PieceKind::Knight),
+            ("a7a8b", PieceKind::Bishop),
+            ("a7a8r", PieceKind::Rook),
+            ("a7a8q", PieceKind::Queen),
+        ] {
+            let mv = position.parse_uci_move(uci);
+            assert_eq!(mv.map(Move::promotion), Ok(Some(kind)), "{uci}");
+            assert_eq!(mv.map(Move::to_uci), Ok(uci.to_owned()));
+        }
+    }
+
+    /// Two independent statements of one fact: the UCI text of every legal promotion ends in the
+    /// letter of the piece that the move puts on the board, as the FEN of the new position shows
+    /// it.
+    #[test]
+    fn promotion_text_names_the_piece_on_the_board() {
+        for fen in [
+            "4k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+            "r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1",
+            "4k3/8/8/8/8/8/1p6/R3K3 b - - 0 1",
+        ] {
+            let mut position = position(fen);
+            for mv in &position.legal_moves() {
+                if mv.promotion().is_none() {
+                    continue;
+                }
+                let uci = mv.to_uci();
+                position.make_move(mv);
+                let placement = position.to_fen();
+                let rank = placement
+                    .split(['/', ' '])
+                    .nth(usize::from(7 - mv.to().rank().index()))
+                    .unwrap_or_default();
+                let mut file = 0;
+                let mut on_board = None;
+                for c in rank.chars() {
+                    match c.to_digit(10) {
+                        Some(skip) => file += skip,
+                        None if file == u32::from(mv.to().file().index()) => on_board = Some(c),
+                        None => file += 1,
+                    }
+                    if on_board.is_some() {
+                        break;
+                    }
+                }
+                let on_board = on_board.map(|c| c.to_ascii_lowercase());
+                assert_eq!(uci.chars().last(), on_board, "{uci} in {fen}");
+                position.unmake_move();
+            }
+        }
     }
 
     /// Malformed UCI text is a syntax error, a well-formed move that is not legal is illegal.

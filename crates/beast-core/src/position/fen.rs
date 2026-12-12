@@ -193,39 +193,24 @@ impl Position {
     }
 }
 
-/// The FEN letter of `piece`: uppercase for White, lowercase for Black.
+/// The FEN letter of `piece`: the letter of its kind, in upper case for White.
 fn piece_letter(piece: Piece) -> char {
-    let letter = match piece.kind() {
-        PieceKind::Pawn => 'p',
-        PieceKind::Knight => 'n',
-        PieceKind::Bishop => 'b',
-        PieceKind::Rook => 'r',
-        PieceKind::Queen => 'q',
-        PieceKind::King => 'k',
-    };
+    let letter = piece.kind().letter();
     match piece.color() {
         Color::White => letter.to_ascii_uppercase(),
         Color::Black => letter,
     }
 }
 
-/// The piece of the FEN letter `letter`, if it is one.
+/// The piece of the FEN letter `letter`, if it is one: upper case for White, lower case for
+/// Black.
 fn piece_from_letter(letter: char) -> Option<Piece> {
-    let kind = match letter.to_ascii_lowercase() {
-        'p' => PieceKind::Pawn,
-        'n' => PieceKind::Knight,
-        'b' => PieceKind::Bishop,
-        'r' => PieceKind::Rook,
-        'q' => PieceKind::Queen,
-        'k' => PieceKind::King,
-        _ => return None,
-    };
     let color = if letter.is_ascii_uppercase() {
         Color::White
     } else {
         Color::Black
     };
-    Some(Piece::new(color, kind))
+    PieceKind::from_letter(letter.to_ascii_lowercase()).map(|kind| Piece::new(color, kind))
 }
 
 /// The FEN letter of a castling right: `K`, `Q`, `k` or `q`.

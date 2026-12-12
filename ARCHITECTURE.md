@@ -45,6 +45,10 @@ Invariants:
   [ADR 0002](docs/en/decisions/0002-square-set-and-opaque-zobrist-key.md)).
 - `Key` keeps its `u64` private as well: only `beast-core` creates one, and `Key::get` reads the
   bits back ([ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
+- Each fact of the notations is kept once: the piece letters in one table read by
+  `PieceKind::letter` and `PieceKind::from_letter`, which FEN, UCI and SAN use, and the promotion
+  pieces in one list that both encodes and decodes the promotion bits of a `Move`.
+  `parse_uci_move` compares the fields of the legal moves, not the text `to_uci` prints.
 - Every `u16` decodes to a valid `Move`, and `Move::from_bits`/`Move::bits` keep all 16 bits.
   Equality compares the bits, and every constructor writes 0 into the bits its kind does not use,
   so a move with stray promotion bits is never legal
