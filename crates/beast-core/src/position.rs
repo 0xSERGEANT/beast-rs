@@ -181,6 +181,15 @@ impl Position {
         self.king(c)
     }
 
+    /// The king zone of `c`: the square of its king and every square that king attacks, nine
+    /// squares in the middle of the board and fewer on an edge. The evaluation, the search and
+    /// the arena all use this one zone (ADR 0030).
+    #[must_use]
+    pub fn king_zone(&self, c: Color) -> SquareSet {
+        let king = self.king(c);
+        (attacks::king_attacks(king) | Bitboard::from_square(king)).to_square_set()
+    }
+
     /// The castling rights still available.
     #[must_use]
     pub const fn castling_rights(&self) -> CastlingRights {
@@ -549,6 +558,38 @@ mod tests {
         }
     }
 
+    /// The king zone is the king square and its neighbors: nine squares in the middle, six on an
+    /// edge, four in a corner, and the mirrored zone in the mirrored position.
+    #[test]
+    fn king_zones() {
+        let middle = position("4k3/8/8/8/4K3/8/8/8 w - - 0 1");
+        assert_eq!(
+            middle.king_zone(Color::White),
+            set(&["d3", "e3", "f3", "d4", "e4", "f4", "d5", "e5", "f5"])
+        );
+        assert_eq!(
+            middle.king_zone(Color::Black),
+            set(&["d7", "e7", "f7", "d8", "e8", "f8"])
+        );
+        let corner = position("7k/8/8/8/8/8/8/K7 w - - 0 1");
+        assert_eq!(
+            corner.king_zone(Color::White),
+            set(&["a1", "b1", "a2", "b2"])
+        );
+        for position in [middle, corner, Position::startpos()] {
+            let mirrored = position.mirrored();
+            for color in [Color::White, Color::Black] {
+                let flipped = position
+                    .king_zone(color)
+                    .iter()
+                    .fold(SquareSet::EMPTY, |set, sq| {
+                        set | SquareSet::from_bits(1 << sq.flip_vertical().index())
+                    });
+                assert_eq!(mirrored.king_zone(!color), flipped, "{position:?}");
+            }
+        }
+    }
+
     /// The starting position answers the board queries.
     #[test]
     fn board_queries() {
@@ -845,7 +886,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(crate::types::proptest::config())]
+        #![proptest_config(crate::test_support::config())]
 
         /// Equality is FEN equality: along random games, a position equals itself read from its
         /// FEN, and a copy with one FEN field changed is equal exactly when its FEN is.
@@ -873,7 +914,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(crate::types::proptest::config())]
+        #![proptest_config(crate::test_support::config())]
 
         /// Along random games with null moves, `is_repetition` agrees with a search through the
         /// whole history back to the last null move, for every distance from the root: the

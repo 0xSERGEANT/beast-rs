@@ -8,10 +8,15 @@
 //!
 //! [`position`] is layer 2: [`position::Position`] is the only public access to the chess rules,
 //! and it answers in layer 0 types.
+//!
+//! `test_support`, behind the `test-support` feature, holds the proptest configuration and the
+//! random positions that the property tests of every crate share.
 
 #![warn(clippy::missing_docs_in_private_items)]
 
 pub mod position;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod types;
 
 pub(crate) mod attacks;

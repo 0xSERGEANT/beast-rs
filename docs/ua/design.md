@@ -534,3 +534,8 @@ pub enum TimePolicy { FixedPerMove(Duration), Nodes(u64), Depth(Depth) }
 - Рушій дотримується Правил шахів FIDE, чинних з 1 січня 2023 року, стандарту PGN від 12 березня 1994 року й опису UCI від квітня 2006 року ([ADR 0027](decisions/0027-reference-standards.md)).
 - Цілі fuzz у `fuzz/` збираються nightly-компілятором фіксованої дати, а робочий простір лишається на stable; короткий прогін у CI використовує фіксований seed і фіксовану кількість запусків ([ADR 0028](decisions/0028-fuzzing-toolchain-and-short-run.md)).
 - Покриття вимірюється через `cargo-llvm-cov` на stable-компіляторі ([ADR 0029](decisions/0029-coverage-with-cargo-llvm-cov.md)).
+- Position API отримує `king_zone(&self, c: Color) -> SquareSet`: поле короля й усі поля, які король атакує, — єдину зону, яку використовують оцінка, пошук і арена ([ADR 0030](decisions/0030-king-zone-in-the-position-api.md)).
+- `EvalParams` читається й записується через `serde` і `toml` лише в `beast-eval`; `TaperedScore` записується як `[mg, eg]`, невідомі й відсутні ключі — помилки, а типові ваги лежать у `crates/beast-eval/params/default.toml` ([ADR 0031](decisions/0031-toml-form-of-eval-params.md)).
+- Початкові вартості фігур і таблиці «фігура—поле» взято з PeSTO; ваги інших термів починаються з невеликих значень, підібраних вручну ([ADR 0032](decisions/0032-source-of-the-initial-weights.md)).
+- Кожен терм оцінки з розділу 8 має точне визначення через Position API ([ADR 0033](decisions/0033-definitions-of-the-evaluation-terms.md)).
+- Конфігурацію proptest і генератор випадкових позицій спільно використовують усі крейти через фічу `test-support` у `beast-core` ([ADR 0034](decisions/0034-property-test-support-for-every-crate.md)).

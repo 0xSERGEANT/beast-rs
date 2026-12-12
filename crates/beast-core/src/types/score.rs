@@ -127,7 +127,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(crate::types::proptest::config())]
+        #![proptest_config(crate::test_support::config())]
 
         /// No centipawn value reads as a mate or reaches a mate score of either sign.
         #[test]

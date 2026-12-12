@@ -645,7 +645,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(crate::types::proptest::config())]
+        #![proptest_config(crate::test_support::config())]
 
         /// Along random games every position keeps the invariants of the Position API: the
         /// categories split its moves, its FEN reads back as the same position and prints as the

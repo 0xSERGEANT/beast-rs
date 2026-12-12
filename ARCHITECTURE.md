@@ -14,6 +14,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | Crate | Allowed dependencies | Type |
 | --- | --- | --- |
 | `beast-core` | — | lib |
+| `beast-eval` | `beast-core` | lib |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -46,11 +47,16 @@ nothing in it knows how the board is stored. One file per concept: `color.rs`, `
 [ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
 
 Tests live next to the code, in a `#[cfg(test)] mod tests` at the end of each file. Property tests
-take their configuration from `proptest.rs`: a fixed seed, so every ordinary run checks the same
-cases, unless `PROPTEST_RNG_SEED` names another, and no `proptest-regressions` files; a case a
-property test finds becomes a named unit test
-([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)).
-`cargo xtask proptest-random` runs them with a new seed and prints it first.
+of every crate take their configuration from `crates/beast-core/src/test_support.rs`: a fixed
+seed, so every ordinary run checks the same cases, unless `PROPTEST_RNG_SEED` names another, and
+no `proptest-regressions` files; a case a property test finds becomes a named unit test
+([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)). The same module
+makes random positions by random legal games from the six perft start positions. It is compiled
+for the tests of `beast-core` and, for other crates, behind the `test-support` feature that only
+their `dev-dependencies` enable
+([ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)).
+`cargo xtask proptest-random` runs the tests of the whole workspace with a new seed and prints it
+first.
 The helpers that tests of several files need live once, in the test-only module
 `crates/beast-core/src/testing.rs`: every square and file, a square by file and rank or by name,
 a position from a FEN the test knows to be valid, the Kiwipete FEN, and a ply.
@@ -133,7 +139,7 @@ attack tables.
 
 | File in `crates/beast-core/src/` | What it holds |
 | --- | --- |
-| `position.rs` | `Position` and `StateInfo`; board and attack queries, pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
+| `position.rs` | `Position` and `StateInfo`; board and attack queries, the king zone ([ADR 0030](docs/en/decisions/0030-king-zone-in-the-position-api.md)), pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
 | `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
 | `position/rules.rs` | the rules of a valid position, checked in one place by `from_fen` and by the invariant check ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)) |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
@@ -218,3 +224,46 @@ API and compares them with the Chess Programming Wiki values for the starting po
 and positions 3 to 6: depths 1 to 5 in every test run, and the same positions mirrored at depth 4.
 The depth 6 tests are `#[ignore]`d with a reason and run in release with `cargo xtask perft-deep`,
 a separate CI job; position 5 has no reference value at depth 6.
+
+## Layer 3: evaluation
+
+`crates/beast-eval` (`beast_eval`) scores a position for the search. The trait `Evaluator`, a
+score from the side to move, is all the search will see of it
+([ADR 0003](docs/en/decisions/0003-static-dispatch-search-knows-only-traits.md)). Everything else
+is behind the feature `classical`, on by default, which also brings in `serde` and `toml`; without
+it the crate is the trait alone, and `cargo xtask verify` lints that build too. The evaluation
+reads the position only through the Position API and `SquareSet`.
+
+| File in `crates/beast-eval/` | What it holds |
+| --- | --- |
+| `src/lib.rs` | the `Evaluator` trait |
+| `src/classical.rs` | `ClassicalEval`: every term for each color, recomputed for every position ([ADR 0008](docs/en/decisions/0008-evaluation-from-scratch.md), [ADR 0011](docs/en/decisions/0011-classical-evaluation-without-nnue.md)), and `evaluate_traced` |
+| `src/classical/trace.rs` | `Term` and `EvalTrace`: the contribution of each term for each color, from which the score is computed |
+| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, `MobilityParams`, `PawnParams`, `KingSafetyParams`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
+| `src/classical/material.rs` | the piece values and the bishop pair |
+| `src/classical/psqt.rs` | the piece-square tables, read mirrored for Black |
+| `src/classical/mobility.rs` | mobility: the attacked squares of knights, bishops, rooks and queens without own pieces and not attacked by enemy pawns |
+| `src/classical/pawns.rs` | isolated, doubled and passed pawns, the last by rank from the pawn's own side |
+| `src/classical/king_safety.rs` | the attack on the enemy king zone of `Position::king_zone`, counted for the attacker, and the pawn shield one and two ranks ahead of the king |
+| `src/classical/symmetry.rs` | test only: property tests on random positions that a position and its mirror get the same score and every term swaps colors |
+| `src/classical/relations.rs` | test only: the signs of the weights and of each term, and relations between terms on chosen positions |
+| `params/default.toml` | the default weights: PeSTO's piece values and tables, and weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)) |
+
+The terms follow [ADR 0033](docs/en/decisions/0033-definitions-of-the-evaluation-terms.md):
+material, piece-square tables, mobility, isolated, doubled and passed pawns, the attack on the
+king zone, the pawn shield and tempo, each a `TaperedScore` per color and a `Term` of its own in
+the trace. `EvalTrace::score`
+takes White minus Black, blends it by `Position::game_phase` and negates it when Black is to move,
+and `evaluate_traced` returns that score with the trace, so the two cannot disagree.
+
+In TOML a weight is `[mg, eg]`, the passed pawn bonus a list of six such pairs for ranks 2 to 7,
+and a piece-square table is two boards, `mg` and `eg`, of eight rows
+from rank 8 down to rank 1, as White sees the board. Every structure rejects unknown keys and
+requires every key, and a list of the wrong length is an error rather than cut short.
+`EvalParams::default()` parses `params/default.toml`, which `include_str!` builds into the crate.
+
+The property tests take their configuration and their random positions from
+`beast_core::test_support`, which the `dev-dependencies` of `beast-eval` turn on with the
+`test-support` feature
+([ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)), so
+`cargo xtask proptest-random` runs them with the same seed as the tests of `beast-core`.

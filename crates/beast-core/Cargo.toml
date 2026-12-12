@@ -10,6 +10,12 @@ publish.workspace = true
 [features]
 # Compiles `attacks::reference`, the slow ray-walk attack generation, outside tests as well.
 reference = []
+# The shared proptest configuration and random positions of `test_support`, for the
+# `dev-dependencies` of other crates (ADR 0034).
+test-support = ["dep:proptest"]
+
+[dependencies]
+proptest = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest.workspace = true
