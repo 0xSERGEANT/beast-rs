@@ -7,8 +7,6 @@ mod depth;
 mod key;
 mod moves;
 mod piece;
-#[cfg(test)]
-pub(crate) mod proptest;
 mod score;
 mod square;
 mod square_set;

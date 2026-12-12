@@ -197,7 +197,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(crate::types::proptest::config())]
+        #![proptest_config(crate::test_support::config())]
 
         /// `&` and `|` are associative.
         #[test]

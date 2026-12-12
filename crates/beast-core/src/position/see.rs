@@ -398,7 +398,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(crate::types::proptest::config())]
+        #![proptest_config(crate::test_support::config())]
 
         /// On boards without pins and discovered checks, `see_ge` agrees with the slow exchange
         /// search for every ordinary move off the first and eighth ranks and every threshold

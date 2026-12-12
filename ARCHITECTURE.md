@@ -46,11 +46,16 @@ nothing in it knows how the board is stored. One file per concept: `color.rs`, `
 [ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
 
 Tests live next to the code, in a `#[cfg(test)] mod tests` at the end of each file. Property tests
-take their configuration from `proptest.rs`: a fixed seed, so every ordinary run checks the same
-cases, unless `PROPTEST_RNG_SEED` names another, and no `proptest-regressions` files; a case a
-property test finds becomes a named unit test
-([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)).
-`cargo xtask proptest-random` runs them with a new seed and prints it first.
+of every crate take their configuration from `crates/beast-core/src/test_support.rs`: a fixed
+seed, so every ordinary run checks the same cases, unless `PROPTEST_RNG_SEED` names another, and
+no `proptest-regressions` files; a case a property test finds becomes a named unit test
+([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)). The same module
+makes random positions by random legal games from the six perft start positions. It is compiled
+for the tests of `beast-core` and, for other crates, behind the `test-support` feature that only
+their `dev-dependencies` enable
+([ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)).
+`cargo xtask proptest-random` runs the tests of the whole workspace with a new seed and prints it
+first.
 The helpers that tests of several files need live once, in the test-only module
 `crates/beast-core/src/testing.rs`: every square and file, a square by file and rank or by name,
 a position from a FEN the test knows to be valid, the Kiwipete FEN, and a ply.
@@ -133,7 +138,7 @@ attack tables.
 
 | File in `crates/beast-core/src/` | What it holds |
 | --- | --- |
-| `position.rs` | `Position` and `StateInfo`; board and attack queries, pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
+| `position.rs` | `Position` and `StateInfo`; board and attack queries, the king zone ([ADR 0030](docs/en/decisions/0030-king-zone-in-the-position-api.md)), pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
 | `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
 | `position/rules.rs` | the rules of a valid position, checked in one place by `from_fen` and by the invariant check ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)) |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |

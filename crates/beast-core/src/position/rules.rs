@@ -273,7 +273,7 @@ mod tests {
     }
 
     proptest! {
-        #![proptest_config(crate::types::proptest::config())]
+        #![proptest_config(crate::test_support::config())]
 
         /// Positions with the heaviest material the rules allow for the side to move, against a
         /// lone king, are valid and never have more legal moves than a `MoveList` holds: the
