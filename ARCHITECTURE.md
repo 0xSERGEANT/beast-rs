@@ -16,12 +16,31 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-core` | — | lib |
 | `xtask` | — | bin |
 
+## Fuzzing
+
+`fuzz/` is not a member of the workspace: it is a workspace of its own whose
+`rust-toolchain.toml` names a nightly of a fixed date, which the libFuzzer flags of `cargo-fuzz`
+need, while the workspace stays on stable
+([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)). It depends only on
+`beast-core` and `libfuzzer-sys`.
+
+| File in `fuzz/` | What it checks |
+| --- | --- |
+| `fuzz_targets/from_fen.rs` | `from_fen` never panics, and an accepted position prints a FEN that reads back as the same position |
+| `fuzz_targets/parse_uci_move.rs` | `parse_uci_move` never panics in three fixed positions, and an accepted move is legal and prints as its input |
+| `fuzz_targets/parse_san.rs` | `parse_san` never panics in four fixed positions, and an accepted move is legal |
+
+`cargo xtask fuzz-smoke` lints the targets with that nightly and runs each one from an empty corpus
+in `target/fuzz-smoke/` with a fixed libFuzzer seed and a fixed number of runs, so every run of one
+commit checks the same inputs. `cargo xtask verify` checks the formatting of `fuzz/`, which needs
+no nightly.
+
 ## Layer 0: domain types
 
 `crates/beast-core/src/types/` (`beast_core::types`) holds chess concepts as newtypes and enums;
 nothing in it knows how the board is stored. One file per concept: `color.rs`, `piece.rs`,
 `square.rs` (`Square`, `File`, `Rank`), `square_set.rs`, `moves.rs` (`Move`, `MoveKind`,
-`MoveList`), `castling.rs` (`CastlingRights`, `Side`), `score.rs`, `tapered.rs` (`Phase`,
+`MoveList`), `castling.rs` (`CastlingRights`, `Side`, and the crate-internal `CastlingPath`), `score.rs`, `tapered.rs` (`Phase`,
 `TaperedScore`), `depth.rs` (`Depth`, `Ply`), `key.rs` (`Key`, the Zobrist key that only
 `beast-core` builds and that reads back as bits through `get`;
 [ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
@@ -32,6 +51,9 @@ cases, unless `PROPTEST_RNG_SEED` names another, and no `proptest-regressions` f
 property test finds becomes a named unit test
 ([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)).
 `cargo xtask proptest-random` runs them with a new seed and prints it first.
+The helpers that tests of several files need live once, in the test-only module
+`crates/beast-core/src/testing.rs`: every square and file, a square by file and rank or by name,
+a position from a FEN the test knows to be valid, the Kiwipete FEN, and a ply.
 That `Depth` and `Ply` do not mix is a `compile_fail` doctest on `Depth`.
 
 Invariants:
@@ -45,6 +67,15 @@ Invariants:
   [ADR 0002](docs/en/decisions/0002-square-set-and-opaque-zobrist-key.md)).
 - `Key` keeps its `u64` private as well: only `beast-core` creates one, and `Key::get` reads the
   bits back ([ADR 0024](docs/en/decisions/0024-zobrist-key-newtype.md)).
+- Each fact of the notations is kept once: the piece letters in one table read by
+  `PieceKind::letter` and `PieceKind::from_letter`, which FEN, UCI and SAN use, and the promotion
+  pieces in one list that both encodes and decodes the promotion bits of a `Move`.
+  `parse_uci_move` compares the fields of the legal moves, not the text `to_uci` prints.
+- The squares of castling are kept once, in the `CastlingPath` table of `types/castling.rs`: for
+  each color and side the king and rook squares before and after, the squares that must be empty
+  and the squares the king must not pass or land on under attack. The FEN parser, the rules of a
+  valid position, the move generator and make/unmake read it, so no rule of the game depends on
+  the FEN parser.
 - Every `u16` decodes to a valid `Move`, and `Move::from_bits`/`Move::bits` keep all 16 bits.
   Equality compares the bits, and every constructor writes 0 into the bits its kind does not use,
   so a move with stray promotion bits is never legal
@@ -109,6 +140,7 @@ attack tables.
 | `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `is_capture_stage` ([ADR 0023](docs/en/decisions/0023-captures-category-and-capture-stage.md)), `captured_piece` |
 | `position/see.rs` | `see_ge`: static exchange evaluation with x-rays and pins per side ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md), [ADR 0022](docs/en/decisions/0022-see-contract.md)); its tests compare it with a slow exchange that plays each capture with `make_move` |
 | `position/notation.rs` | `parse_uci_move`, `parse_san` with the strict SAN grammar of PGN, and `MoveParseError` ([ADR 0020](docs/en/decisions/0020-strict-move-notation.md)) |
+| `position/differential.rs` | test only: the differential test against `shakmaty` ([ADR 0006](docs/en/decisions/0006-legal-move-generation-by-category.md)) |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
 clock, fullmove number, checkers and the last change) on `history`, and `unmake_move` pops it, so
@@ -138,8 +170,10 @@ and the queen promotions, `Quiets` everything else, so the two never overlap and
 from outside the generator against the generated list, and `make_move` asserts it in debug
 builds.
 
-Invariants (section 7 of the design doc), checked with `debug_assert!` after every change and by
-tests:
+Invariants (section 7 of the design doc), checked with `debug_assert_eq!` after every change and
+by tests. The check returns the first invariant it finds broken (board, a rule of ADR 0018, en
+passant, key, checkers, in this order) and the assertion prints the FEN; a unit test breaks each
+one in a copy of a valid position and expects exactly that invariant:
 
 - `make_move(m)` followed by `unmake_move()` restores the position bit for bit, key included.
 - The incrementally updated key equals the key computed from scratch.
@@ -151,15 +185,33 @@ tests:
   ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)). `from_fen` reports the first rule
   broken, and the invariant check calls the same function, so no valid position overflows the
   256 moves of a `MoveList`.
-- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history. Both
-  move counters live in `StateInfo` and saturate at 65535, so this holds at their limits too.
+- `from_fen(to_fen(p)) == p`; equality compares what FEN records and ignores the history, so
+  `p == q` exactly when `to_fen(p) == to_fen(q)`, which a proptest checks on copies of random
+  positions with one FEN field changed. Both move counters live in `StateInfo` and saturate at
+  65535, so this holds at their limits too.
 - `from_fen` accepts only the form `to_fen` prints, so `to_fen(from_fen(s)) == s` for every
   accepted `s`, except that an en passant square without a legal capture becomes `-`
   ([ADR 0019](docs/en/decisions/0019-canonical-fen-and-saturating-counters.md)).
 
 Besides the unit tests of each file, a proptest in `position/movegen.rs` plays random games from
 fixed positions with a fixed seed and checks every invariant above in each position, together
-with the categories and `gives_check`.
+with the categories and `gives_check`. The tests that take moves back compare a test-only
+snapshot of every field of `Position`, which names each field, so a field added later is compared
+as soon as it compiles.
+
+The differential test in `position/differential.rs` plays random games from the same six perft
+positions in `beast-core` and in the `shakmaty` crate, and checks positions chosen for one rule
+each. In every position both must agree on the FEN, check, insufficient material and the set of
+legal moves; for every legal move on `gives_check` and `is_capture`; and the SAN that `shakmaty`
+writes for each move must read back through `parse_san` as the same move. `shakmaty` is a
+dev-dependency of `beast-core` (licensed GPL-3.0-or-later), so it is linked only into test
+binaries, never into the engine.
+
+`cargo xtask coverage` measures the coverage of these tests with `cargo-llvm-cov` on the stable
+toolchain and reports it per file, without a threshold yet
+([ADR 0029](docs/en/decisions/0029-coverage-with-cargo-llvm-cov.md)). The numbers count the test
+modules too, which live in the same files, and code that only runs at compile time, such as the
+`const` table of `CastlingPath`, shows as missed.
 
 `crates/beast-core/tests/perft.rs` counts the leaves of the legal move tree through the public
 API and compares them with the Chess Programming Wiki values for the starting position, Kiwipete

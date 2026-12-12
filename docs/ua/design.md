@@ -532,3 +532,5 @@ pub enum TimePolicy { FixedPerMove(Duration), Nodes(u64), Depth(Depth) }
 - Position API отримує `is_capture_stage(&self, mv: Move) -> bool`, що істинне рівно для ходів `generate::<Captures>` ([ADR 0023](decisions/0023-captures-category-and-capture-stage.md)).
 - `key()` повертає newtype `Key` замість `u64` ([ADR 0024](decisions/0024-zobrist-key-newtype.md)).
 - Рушій дотримується Правил шахів FIDE, чинних з 1 січня 2023 року, стандарту PGN від 12 березня 1994 року й опису UCI від квітня 2006 року ([ADR 0027](decisions/0027-reference-standards.md)).
+- Цілі fuzz у `fuzz/` збираються nightly-компілятором фіксованої дати, а робочий простір лишається на stable; короткий прогін у CI використовує фіксований seed і фіксовану кількість запусків ([ADR 0028](decisions/0028-fuzzing-toolchain-and-short-run.md)).
+- Покриття вимірюється через `cargo-llvm-cov` на stable-компіляторі ([ADR 0029](decisions/0029-coverage-with-cargo-llvm-cov.md)).

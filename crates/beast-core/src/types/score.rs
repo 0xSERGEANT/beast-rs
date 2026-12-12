@@ -82,11 +82,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-
-    /// The ply `n`, which the tests keep within `0..=Ply::MAX`.
-    fn ply(n: u16) -> Ply {
-        Ply::new(n).unwrap()
-    }
+    use crate::testing::ply;
 
     /// A faster mate is better for the winner and worse for the loser.
     #[test]

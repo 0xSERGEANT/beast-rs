@@ -6,7 +6,7 @@
 use std::error::Error;
 use std::fmt::{self, Write as _};
 
-use super::{Position, RIGHTS};
+use super::Position;
 use crate::board_state::BoardState;
 use crate::types::{CastlingRights, Color, File, Piece, PieceKind, Rank, Side, Square};
 
@@ -177,7 +177,7 @@ impl Position {
         if castling == CastlingRights::NONE {
             fen.push('-');
         }
-        for (color, side) in RIGHTS {
+        for (color, side) in CastlingRights::EACH {
             if castling.has(color, side) {
                 fen.push(castling_letter(color, side));
             }
@@ -193,39 +193,24 @@ impl Position {
     }
 }
 
-/// The FEN letter of `piece`: uppercase for White, lowercase for Black.
+/// The FEN letter of `piece`: the letter of its kind, in upper case for White.
 fn piece_letter(piece: Piece) -> char {
-    let letter = match piece.kind() {
-        PieceKind::Pawn => 'p',
-        PieceKind::Knight => 'n',
-        PieceKind::Bishop => 'b',
-        PieceKind::Rook => 'r',
-        PieceKind::Queen => 'q',
-        PieceKind::King => 'k',
-    };
+    let letter = piece.kind().letter();
     match piece.color() {
         Color::White => letter.to_ascii_uppercase(),
         Color::Black => letter,
     }
 }
 
-/// The piece of the FEN letter `letter`, if it is one.
+/// The piece of the FEN letter `letter`, if it is one: upper case for White, lower case for
+/// Black.
 fn piece_from_letter(letter: char) -> Option<Piece> {
-    let kind = match letter.to_ascii_lowercase() {
-        'p' => PieceKind::Pawn,
-        'n' => PieceKind::Knight,
-        'b' => PieceKind::Bishop,
-        'r' => PieceKind::Rook,
-        'q' => PieceKind::Queen,
-        'k' => PieceKind::King,
-        _ => return None,
-    };
     let color = if letter.is_ascii_uppercase() {
         Color::White
     } else {
         Color::Black
     };
-    Some(Piece::new(color, kind))
+    PieceKind::from_letter(letter.to_ascii_lowercase()).map(|kind| Piece::new(color, kind))
 }
 
 /// The FEN letter of a castling right: `K`, `Q`, `k` or `q`.
@@ -236,22 +221,6 @@ const fn castling_letter(color: Color, side: Side) -> char {
         (Color::Black, Side::King) => 'k',
         (Color::Black, Side::Queen) => 'q',
     }
-}
-
-/// The squares of the king and the rook of a castling right before castling.
-pub(super) const fn castling_squares(color: Color, side: Side) -> (Square, Square) {
-    let rank = match color {
-        Color::White => Rank::R1,
-        Color::Black => Rank::R8,
-    };
-    let rook_file = match side {
-        Side::King => File::H,
-        Side::Queen => File::A,
-    };
-    (
-        Square::from_coords(File::E, rank),
-        Square::from_coords(rook_file, rank),
-    )
 }
 
 /// Parses the piece placement: ranks 8 to 1 separated by `/`, each a run of piece letters and
@@ -300,11 +269,11 @@ fn parse_castling(field: &str) -> Result<CastlingRights, FenError> {
     if field == "-" {
         return Ok(CastlingRights::NONE);
     }
-    // Each letter may appear once, in the order of `RIGHTS`, so the letters are taken off the
+    // Each letter may appear once, in the order of `CastlingRights::EACH`, so the letters are taken off the
     // front of the field in that order and nothing may be left.
     let mut rest = field;
     let mut rights = CastlingRights::ALL;
-    for (color, side) in RIGHTS {
+    for (color, side) in CastlingRights::EACH {
         match rest.strip_prefix(castling_letter(color, side)) {
             Some(after) => rest = after,
             None => rights.remove(color, side),
@@ -351,12 +320,10 @@ mod tests {
     //! FEN parsing, writing and the checks that reject illegal positions.
 
     use super::*;
+    use crate::testing::KIWIPETE;
 
     /// The FEN of the starting position.
     const STARTPOS_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-    /// Kiwipete, a position with every kind of move.
-    const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 
     /// The starting position parses from its FEN and equals [`Position::startpos`].
     #[test]

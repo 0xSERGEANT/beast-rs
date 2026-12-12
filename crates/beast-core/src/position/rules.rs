@@ -4,11 +4,10 @@
 //! of ADR 0027: one king per side, pawns that never stand on their first rank and promote on the
 //! last, at most eight promotions per side, and castling and en passant as Article 3 defines them.
 
-use super::fen::castling_squares;
-use super::{FenError, Position, RIGHTS};
+use super::{FenError, Position};
 use crate::bitboard::Bitboard;
 use crate::board_state::BoardState;
-use crate::types::{Color, Piece, PieceKind, Rank, Square};
+use crate::types::{CastlingPath, Color, Piece, PieceKind, Rank, Square};
 
 /// The pawns a side starts with; every extra piece takes the place of one of them.
 const PAWNS_PER_SIDE: u32 = 8;
@@ -45,11 +44,11 @@ impl Position {
         {
             return Err(FenError::OpponentInCheck);
         }
-        for (color, side) in RIGHTS {
-            let (king, rook) = castling_squares(color, side);
+        for path in CastlingPath::ALL {
+            let (color, side) = (path.color, path.side);
             if self.state.castling.has(color, side)
-                && (board.piece_on(king) != Some(Piece::new(color, PieceKind::King))
-                    || board.piece_on(rook) != Some(Piece::new(color, PieceKind::Rook)))
+                && (board.piece_on(path.king_from) != Some(Piece::new(color, PieceKind::King))
+                    || board.piece_on(path.rook_from) != Some(Piece::new(color, PieceKind::Rook)))
             {
                 return Err(FenError::Castling);
             }
@@ -241,7 +240,10 @@ mod tests {
         let h1 = Square::from_coords(File::H, Rank::R1);
         assert!(position.board.remove(h1).is_some());
         assert_eq!(position.check_rules(), Err(FenError::Castling));
-        assert!(!position.invariants_hold());
+        assert_eq!(
+            position.broken_invariant(),
+            Some(super::super::Invariant::Rules(FenError::Castling))
+        );
     }
 
     /// The pieces White can have at most: the starting set without its pawns, plus `pawns` pawns
@@ -312,7 +314,7 @@ mod tests {
             let position = position.completed();
             let mut moves = MoveList::new();
             position.generate::<All>(&mut moves);
-            prop_assert!(position.invariants_hold(), "{position:?}");
+            prop_assert_eq!(position.broken_invariant(), None, "{:?}", position);
         }
     }
 }

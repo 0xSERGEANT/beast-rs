@@ -1,0 +1,7 @@
+# The fuzz targets build with libFuzzer, which needs a nightly compiler; the date is fixed so that
+# the fuzz job changes only with a commit (ADR 0028). The workspace keeps the stable toolchain of
+# the root `rust-toolchain.toml`.
+[toolchain]
+channel = "nightly-2026-12-01"
+components = ["clippy"]
+profile = "minimal"

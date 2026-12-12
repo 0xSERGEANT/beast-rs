@@ -152,6 +152,11 @@ impl Bitboard {
         Self((self.0 >> 1) & !FILE_H)
     }
 
+    /// The squares of `set` as a mask.
+    pub(crate) const fn from_square_set(set: SquareSet) -> Self {
+        Self(set.bits())
+    }
+
     /// The same squares as the public, opaque [`SquareSet`].
     pub(crate) const fn to_square_set(self) -> SquareSet {
         SquareSet::from_bits(self.0)
@@ -220,22 +225,13 @@ mod tests {
     //! Masks, shifts, `pop_lsb` and the conversion to `SquareSet`.
 
     use super::*;
-
-    /// The square on `file` and `rank`.
-    const fn sq(file: File, rank: Rank) -> Square {
-        Square::from_coords(file, rank)
-    }
+    use crate::testing::{at, squares};
 
     /// The set of the given squares.
     fn set(squares: &[Square]) -> Bitboard {
         squares
             .iter()
             .fold(Bitboard::EMPTY, |set, &sq| set | Bitboard::from_square(sq))
-    }
-
-    /// Every square of the board.
-    fn squares() -> impl Iterator<Item = Square> {
-        (0..64).filter_map(Square::from_index)
     }
 
     /// File, rank and diagonal masks hold exactly the squares on their line.
@@ -305,11 +301,11 @@ mod tests {
     /// Shifts move one step and drop squares that would leave the board or wrap around.
     #[test]
     fn shifts_stop_at_the_edges() {
-        let e4 = set(&[sq(File::E, Rank::R4)]);
-        assert_eq!(e4.north(), set(&[sq(File::E, Rank::R5)]));
-        assert_eq!(e4.south(), set(&[sq(File::E, Rank::R3)]));
-        assert_eq!(e4.east(), set(&[sq(File::F, Rank::R4)]));
-        assert_eq!(e4.west(), set(&[sq(File::D, Rank::R4)]));
+        let e4 = set(&[at(File::E, Rank::R4)]);
+        assert_eq!(e4.north(), set(&[at(File::E, Rank::R5)]));
+        assert_eq!(e4.south(), set(&[at(File::E, Rank::R3)]));
+        assert_eq!(e4.east(), set(&[at(File::F, Rank::R4)]));
+        assert_eq!(e4.west(), set(&[at(File::D, Rank::R4)]));
         assert_eq!(Bitboard::file(File::H).east(), Bitboard::EMPTY);
         assert_eq!(Bitboard::file(File::A).west(), Bitboard::EMPTY);
         assert_eq!(Bitboard::rank(Rank::R8).north(), Bitboard::EMPTY);
@@ -320,14 +316,14 @@ mod tests {
     #[test]
     fn pop_lsb_drains_in_order() {
         let mut board = set(&[
-            sq(File::H, Rank::R8),
-            sq(File::A, Rank::R1),
-            sq(File::E, Rank::R4),
+            at(File::H, Rank::R8),
+            at(File::A, Rank::R1),
+            at(File::E, Rank::R4),
         ]);
         assert_eq!(board.count(), 3);
-        assert_eq!(board.pop_lsb(), Some(sq(File::A, Rank::R1)));
-        assert_eq!(board.pop_lsb(), Some(sq(File::E, Rank::R4)));
-        assert_eq!(board.pop_lsb(), Some(sq(File::H, Rank::R8)));
+        assert_eq!(board.pop_lsb(), Some(at(File::A, Rank::R1)));
+        assert_eq!(board.pop_lsb(), Some(at(File::E, Rank::R4)));
+        assert_eq!(board.pop_lsb(), Some(at(File::H, Rank::R8)));
         assert_eq!(board.pop_lsb(), None);
         assert!(board.is_empty());
     }
@@ -337,7 +333,7 @@ mod tests {
     fn operators_and_conversion() {
         let a = Bitboard::file(File::E);
         let b = Bitboard::rank(Rank::R4);
-        assert_eq!((a & b), set(&[sq(File::E, Rank::R4)]));
+        assert_eq!((a & b), set(&[at(File::E, Rank::R4)]));
         assert_eq!((a | b).count(), 15);
         assert_eq!((a ^ b).count(), 14);
         assert_eq!((!a).count(), 56);

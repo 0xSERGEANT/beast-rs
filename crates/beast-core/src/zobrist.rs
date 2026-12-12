@@ -36,12 +36,8 @@ mod tests {
 
     use super::*;
     use crate::generator;
+    use crate::testing::{files, squares};
     use crate::types::{Color, PieceKind, Side};
-
-    /// Every square of the board.
-    fn squares() -> impl Iterator<Item = Square> {
-        (0..64).filter_map(Square::from_index)
-    }
 
     /// Every piece.
     fn pieces() -> impl Iterator<Item = Piece> {
@@ -58,24 +54,14 @@ mod tests {
         })
     }
 
-    /// Every file.
-    fn files() -> impl Iterator<Item = File> {
-        (0..8).filter_map(File::from_index)
-    }
-
-    /// Every castling right as a color and a side.
-    const RIGHTS: [(Color, Side); 4] = [
-        (Color::White, Side::King),
-        (Color::White, Side::Queen),
-        (Color::Black, Side::King),
-        (Color::Black, Side::Queen),
-    ];
-
-    /// The four sets that each hold a single right, in the order of [`RIGHTS`].
+    /// The four sets that each hold a single right, in the order of [`CastlingRights::EACH`].
     fn single_rights() -> [CastlingRights; 4] {
-        RIGHTS.map(|kept| {
+        CastlingRights::EACH.map(|kept| {
             let mut rights = CastlingRights::ALL;
-            for (color, side) in RIGHTS.into_iter().filter(|&right| right != kept) {
+            for (color, side) in CastlingRights::EACH
+                .into_iter()
+                .filter(|&right| right != kept)
+            {
                 rights.remove(color, side);
             }
             rights

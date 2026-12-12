@@ -1,0 +1,46 @@
+[package]
+name = "beast-fuzz"
+description = "cargo-fuzz targets for the parsers of beast-core"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+beast-core = { path = "../crates/beast-core" }
+libfuzzer-sys = "0.4.13"
+
+# A workspace of its own: the fuzz targets build with the nightly of `rust-toolchain.toml` in this
+# directory, outside the stable workspace (ADR 0028).
+[workspace]
+
+[[bin]]
+name = "from_fen"
+path = "fuzz_targets/from_fen.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_uci_move"
+path = "fuzz_targets/parse_uci_move.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_san"
+path = "fuzz_targets/parse_san.rs"
+test = false
+doc = false
+bench = false
+
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }

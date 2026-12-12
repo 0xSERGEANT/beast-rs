@@ -37,16 +37,14 @@ impl MoveKind {
     ];
 }
 
-/// Promotion pieces, indexed by their 2-bit code in [`Move`].
+/// Promotion pieces, indexed by their 2-bit code in [`Move`]: the only list of them, which both
+/// the encoder and the decoder read.
 const PROMOTIONS: [PieceKind; 4] = [
     PieceKind::Knight,
     PieceKind::Bishop,
     PieceKind::Rook,
     PieceKind::Queen,
 ];
-
-/// UCI letters of the promotion pieces, indexed by the same 2-bit code.
-const PROMOTION_LETTERS: [char; 4] = ['n', 'b', 'r', 'q'];
 
 /// A move with its flags, packed into 16 bits.
 ///
@@ -92,14 +90,16 @@ impl Move {
     /// bishop, rook or queen.
     #[must_use]
     pub const fn new_promotion(from: Square, to: Square, piece: PieceKind) -> Option<Self> {
-        let code = match piece {
-            PieceKind::Knight => 0,
-            PieceKind::Bishop => 1,
-            PieceKind::Rook => 2,
-            PieceKind::Queen => 3,
-            PieceKind::Pawn | PieceKind::King => return None,
-        };
-        Some(Self::pack(from, to, MoveKind::Promotion, code))
+        // The code is the position of `piece` in `PROMOTIONS`, counted in a `u16` so that it needs
+        // no cast into the move.
+        let mut code: u16 = 0;
+        while (code as usize) < PROMOTIONS.len() {
+            if PROMOTIONS[code as usize] as u8 == piece as u8 {
+                return Some(Self::pack(from, to, MoveKind::Promotion, code));
+            }
+            code += 1;
+        }
+        None
     }
 
     /// The move with exactly these 16 bits, in the layout described on [`Move`]; the inverse of
@@ -174,8 +174,8 @@ impl Move {
 impl fmt::Display for Move {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}{}", self.from(), self.to())?;
-        if self.kind() == MoveKind::Promotion {
-            f.write_char(PROMOTION_LETTERS[self.promotion_code()])?;
+        if let Some(piece) = self.promotion() {
+            f.write_char(piece.letter())?;
         }
         Ok(())
     }
@@ -275,17 +275,8 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+    use crate::testing::{at, squares};
     use crate::types::{File, Rank};
-
-    /// Every square of the board, a1 to h8.
-    fn squares() -> impl Iterator<Item = Square> {
-        (0..64).filter_map(Square::from_index)
-    }
-
-    /// The square on `file` and `rank`.
-    fn sq(file: File, rank: Rank) -> Square {
-        Square::from_coords(file, rank)
-    }
 
     /// Every move that can be built: all pairs of squares, every kind, every promotion piece.
     fn every_move() -> Vec<(Move, Square, Square, MoveKind, Option<PieceKind>)> {
@@ -332,7 +323,7 @@ mod tests {
         for bits in 0..=u16::MAX {
             assert_eq!(Move::from_bits(bits).bits(), bits);
         }
-        let mv = Move::new(sq(File::E, Rank::R2), sq(File::E, Rank::R4));
+        let mv = Move::new(at(File::E, Rank::R2), at(File::E, Rank::R4));
         assert_eq!(Move::from_bits(mv.bits()), mv);
     }
 
@@ -382,7 +373,7 @@ mod tests {
     /// Only knights, bishops, rooks and queens are promotion pieces.
     #[test]
     fn promotion_rejects_pawn_and_king() {
-        let (from, to) = (sq(File::E, Rank::R7), sq(File::E, Rank::R8));
+        let (from, to) = (at(File::E, Rank::R7), at(File::E, Rank::R8));
         assert_eq!(Move::new_promotion(from, to, PieceKind::Pawn), None);
         assert_eq!(Move::new_promotion(from, to, PieceKind::King), None);
     }
@@ -390,17 +381,17 @@ mod tests {
     /// UCI notation of a quiet move, castling, en passant and promotions; `Display` is the same.
     #[test]
     fn uci_notation() {
-        let e2e4 = Move::new(sq(File::E, Rank::R2), sq(File::E, Rank::R4));
-        let castling = Move::new_castling(sq(File::E, Rank::R1), sq(File::G, Rank::R1));
-        let en_passant = Move::new_en_passant(sq(File::E, Rank::R5), sq(File::D, Rank::R6));
+        let e2e4 = Move::new(at(File::E, Rank::R2), at(File::E, Rank::R4));
+        let castling = Move::new_castling(at(File::E, Rank::R1), at(File::G, Rank::R1));
+        let en_passant = Move::new_en_passant(at(File::E, Rank::R5), at(File::D, Rank::R6));
         let queen = Move::new_promotion(
-            sq(File::E, Rank::R7),
-            sq(File::E, Rank::R8),
+            at(File::E, Rank::R7),
+            at(File::E, Rank::R8),
             PieceKind::Queen,
         );
         let knight = Move::new_promotion(
-            sq(File::A, Rank::R2),
-            sq(File::B, Rank::R1),
+            at(File::A, Rank::R2),
+            at(File::B, Rank::R1),
             PieceKind::Knight,
         );
         assert_eq!(e2e4.to_uci(), "e2e4");
@@ -419,7 +410,7 @@ mod tests {
         let moves: Vec<Move> = squares()
             .skip(1)
             .take(3)
-            .map(|to| Move::new(sq(File::A, Rank::R1), to))
+            .map(|to| Move::new(at(File::A, Rank::R1), to))
             .collect();
         for &mv in &moves {
             list.push(mv);
@@ -436,7 +427,7 @@ mod tests {
     fn move_list_fills_to_capacity() {
         let mut list = MoveList::default();
         for _ in 0..MoveList::CAPACITY {
-            list.push(Move::new(sq(File::A, Rank::R1), sq(File::A, Rank::R2)));
+            list.push(Move::new(at(File::A, Rank::R1), at(File::A, Rank::R2)));
         }
         assert_eq!(list.len(), MoveList::CAPACITY);
     }

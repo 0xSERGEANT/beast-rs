@@ -1,8 +1,12 @@
 //! Piece types and colored pieces. `PieceKind::value_hint` is a rough centipawn value for move
 //! ordering and exchange estimates (pawn 100, knight and bishop 300, rook 500, queen 900, king 0);
-//! `Piece` is one of 12 variants numbered `color * 6 + kind`.
+//! `Piece` is one of 12 variants numbered `color * 6 + kind`. [`PieceKind::letter`] and
+//! [`PieceKind::from_letter`] read the one table of piece letters that FEN, UCI and SAN share.
 
 use super::Color;
+
+/// The lowercase letter of each kind, indexed by its discriminant: the only table of piece letters.
+const LETTERS: [char; 6] = ['p', 'n', 'b', 'r', 'q', 'k'];
 
 /// A piece type without color, from pawn to king.
 ///
@@ -57,6 +61,28 @@ impl PieceKind {
             Self::Queen => 900,
             Self::King => 0,
         }
+    }
+
+    /// The lowercase letter of the kind: `p`, `n`, `b`, `r`, `q` or `k`. UCI writes promotions with
+    /// it; FEN writes it in upper case for White, and SAN in upper case for every piece but the
+    /// pawn.
+    #[must_use]
+    pub const fn letter(self) -> char {
+        LETTERS[self as usize]
+    }
+
+    /// The kind whose lowercase letter is `letter`; `None` for any other character, an upper-case
+    /// letter included. The inverse of [`PieceKind::letter`].
+    #[must_use]
+    pub const fn from_letter(letter: char) -> Option<Self> {
+        let mut index = 0;
+        while index < LETTERS.len() {
+            if LETTERS[index] == letter {
+                return Some(Self::ALL[index]);
+            }
+            index += 1;
+        }
+        None
     }
 
     /// Whether the piece attacks along lines that other pieces can block: bishop, rook and queen.
@@ -145,6 +171,19 @@ mod tests {
 
     /// Both colors.
     const COLORS: [Color; 2] = [Color::White, Color::Black];
+
+    /// Each kind has the letter of the chess notations, and the letter reads back as the kind.
+    #[test]
+    fn letters() {
+        let letters: String = PieceKind::ALL.iter().map(|kind| kind.letter()).collect();
+        assert_eq!(letters, "pnbrqk");
+        for kind in PieceKind::ALL {
+            assert_eq!(PieceKind::from_letter(kind.letter()), Some(kind));
+        }
+        for other in ['P', 'K', 'x', '1', ' ', 'é'] {
+            assert_eq!(PieceKind::from_letter(other), None, "{other:?}");
+        }
+    }
 
     /// A piece gives back its color and kind, and its discriminant is `color * 6 + kind`.
     #[test]

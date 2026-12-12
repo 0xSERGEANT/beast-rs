@@ -97,16 +97,21 @@ impl BoardState {
 }
 
 #[cfg(test)]
+impl BoardState {
+    /// Writes `piece` into the mailbox at `sq` and leaves the bitboards as they are: a board whose
+    /// two representations disagree, for the tests of the invariant check.
+    pub(crate) fn overwrite_mailbox(&mut self, sq: Square, piece: Option<Piece>) {
+        self.mailbox[usize::from(sq.index())] = piece;
+    }
+}
+
+#[cfg(test)]
 mod tests {
     //! Putting and removing pieces keeps the bitboards and the mailbox in agreement.
 
     use super::*;
+    use crate::testing::at;
     use crate::types::{File, Rank};
-
-    /// The square on `file` and `rank`.
-    const fn sq(file: File, rank: Rank) -> Square {
-        Square::from_coords(file, rank)
-    }
 
     /// An empty board is consistent and has no pieces.
     #[test]
@@ -114,16 +119,16 @@ mod tests {
         let board = BoardState::empty();
         assert!(board.is_consistent());
         assert!(board.occupied().is_empty());
-        assert_eq!(board.piece_on(sq(File::E, Rank::R1)), None);
+        assert_eq!(board.piece_on(at(File::E, Rank::R1)), None);
     }
 
     /// Pieces appear in the mailbox and in the bitboards of their kind and color.
     #[test]
     fn put_updates_both_representations() {
         let mut board = BoardState::empty();
-        let e1 = sq(File::E, Rank::R1);
-        let e8 = sq(File::E, Rank::R8);
-        let d2 = sq(File::D, Rank::R2);
+        let e1 = at(File::E, Rank::R1);
+        let e8 = at(File::E, Rank::R8);
+        let d2 = at(File::D, Rank::R2);
         board.put(e1, Piece::WhiteKing);
         board.put(e8, Piece::BlackKing);
         board.put(d2, Piece::WhitePawn);
@@ -143,7 +148,7 @@ mod tests {
     fn remove_restores_the_board() {
         let mut board = BoardState::empty();
         let before = board.clone();
-        let c3 = sq(File::C, Rank::R3);
+        let c3 = at(File::C, Rank::R3);
         board.put(c3, Piece::BlackKnight);
         assert_eq!(board.remove(c3), Some(Piece::BlackKnight));
         assert_eq!(board.remove(c3), None);
@@ -158,7 +163,7 @@ mod tests {
         board.mailbox[0] = Some(Piece::WhiteRook);
         assert!(!board.is_consistent());
         let mut board = BoardState::empty();
-        board.by_kind[PieceKind::Queen as usize] = Bitboard::from_square(sq(File::D, Rank::R1));
+        board.by_kind[PieceKind::Queen as usize] = Bitboard::from_square(at(File::D, Rank::R1));
         assert!(!board.is_consistent());
     }
 
@@ -168,7 +173,7 @@ mod tests {
     #[should_panic(expected = "is occupied")]
     fn put_on_occupied_square_panics_in_debug() {
         let mut board = BoardState::empty();
-        let a1 = sq(File::A, Rank::R1);
+        let a1 = at(File::A, Rank::R1);
         board.put(a1, Piece::WhiteRook);
         board.put(a1, Piece::BlackRook);
     }

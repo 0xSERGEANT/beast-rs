@@ -82,12 +82,8 @@ mod tests {
 
     use super::*;
     use crate::generator;
+    use crate::testing::{at, squares};
     use crate::types::{File, Rank};
-
-    /// Every square of the board, a1 to h8.
-    fn squares() -> impl Iterator<Item = Square> {
-        (0..64).filter_map(Square::from_index)
-    }
 
     /// Asserts that bishop, rook and queen attacks from every square agree with [`reference`] on
     /// `occupied`.
@@ -124,11 +120,6 @@ mod tests {
         .prop_map(Bitboard)
     }
 
-    /// The square on `file` and `rank`.
-    const fn sq(file: File, rank: Rank) -> Square {
-        Square::from_coords(file, rank)
-    }
-
     /// The set of the given squares.
     fn set(squares: &[Square]) -> Bitboard {
         squares
@@ -139,45 +130,45 @@ mod tests {
     /// A knight in the corner attacks two squares, in the center eight.
     #[test]
     fn knight() {
-        let a1 = knight_attacks(sq(File::A, Rank::R1));
-        assert_eq!(a1, set(&[sq(File::B, Rank::R3), sq(File::C, Rank::R2)]));
-        assert_eq!(knight_attacks(sq(File::E, Rank::R4)).count(), 8);
+        let a1 = knight_attacks(at(File::A, Rank::R1));
+        assert_eq!(a1, set(&[at(File::B, Rank::R3), at(File::C, Rank::R2)]));
+        assert_eq!(knight_attacks(at(File::E, Rank::R4)).count(), 8);
     }
 
     /// A king in the corner attacks three squares, in the center eight.
     #[test]
     fn king() {
-        assert_eq!(king_attacks(sq(File::H, Rank::R8)).count(), 3);
-        assert_eq!(king_attacks(sq(File::E, Rank::R4)).count(), 8);
+        assert_eq!(king_attacks(at(File::H, Rank::R8)).count(), 3);
+        assert_eq!(king_attacks(at(File::E, Rank::R4)).count(), 8);
     }
 
     /// Pawns attack diagonally forward; an edge pawn attacks one square.
     #[test]
     fn pawn() {
-        let white = pawn_attacks(Color::White, sq(File::E, Rank::R4));
-        let black = pawn_attacks(Color::Black, sq(File::E, Rank::R4));
-        assert_eq!(white, set(&[sq(File::D, Rank::R5), sq(File::F, Rank::R5)]));
-        assert_eq!(black, set(&[sq(File::D, Rank::R3), sq(File::F, Rank::R3)]));
-        assert_eq!(pawn_attacks(Color::White, sq(File::A, Rank::R2)).count(), 1);
+        let white = pawn_attacks(Color::White, at(File::E, Rank::R4));
+        let black = pawn_attacks(Color::Black, at(File::E, Rank::R4));
+        assert_eq!(white, set(&[at(File::D, Rank::R5), at(File::F, Rank::R5)]));
+        assert_eq!(black, set(&[at(File::D, Rank::R3), at(File::F, Rank::R3)]));
+        assert_eq!(pawn_attacks(Color::White, at(File::A, Rank::R2)).count(), 1);
     }
 
     /// Sliders on an empty board reach the edges; blockers stop a ray and are attacked.
     #[test]
     fn sliders() {
-        let d4 = sq(File::D, Rank::R4);
+        let d4 = at(File::D, Rank::R4);
         assert_eq!(rook_attacks(d4, Bitboard::EMPTY).count(), 14);
         assert_eq!(bishop_attacks(d4, Bitboard::EMPTY).count(), 13);
         assert_eq!(queen_attacks(d4, Bitboard::EMPTY).count(), 27);
         let blockers = set(&[
-            sq(File::D, Rank::R6),
-            sq(File::F, Rank::R4),
-            sq(File::B, Rank::R2),
+            at(File::D, Rank::R6),
+            at(File::F, Rank::R4),
+            at(File::B, Rank::R2),
         ]);
         let rook = rook_attacks(d4, blockers);
-        assert!(rook.contains(sq(File::D, Rank::R6)) && !rook.contains(sq(File::D, Rank::R7)));
-        assert!(rook.contains(sq(File::F, Rank::R4)) && !rook.contains(sq(File::G, Rank::R4)));
+        assert!(rook.contains(at(File::D, Rank::R6)) && !rook.contains(at(File::D, Rank::R7)));
+        assert!(rook.contains(at(File::F, Rank::R4)) && !rook.contains(at(File::G, Rank::R4)));
         let bishop = bishop_attacks(d4, blockers);
-        assert!(bishop.contains(sq(File::B, Rank::R2)) && !bishop.contains(sq(File::A, Rank::R1)));
+        assert!(bishop.contains(at(File::B, Rank::R2)) && !bishop.contains(at(File::A, Rank::R1)));
     }
 
     /// The tables included from `OUT_DIR` are exactly what the generator produces.

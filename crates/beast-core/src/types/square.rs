@@ -209,11 +209,7 @@ mod tests {
     //! Square indexing, coordinates, offsets and names.
 
     use super::*;
-
-    /// Every square, a1 to h8.
-    fn squares() -> impl Iterator<Item = Square> {
-        (0..64).filter_map(Square::from_index)
-    }
+    use crate::testing::squares;
 
     /// Indices outside the board are rejected.
     #[test]

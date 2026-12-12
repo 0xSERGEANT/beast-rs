@@ -2,7 +2,9 @@
 //! `.cargo/config.toml`.
 
 mod arch;
+mod coverage;
 mod docs;
+mod fuzz_smoke;
 mod perft_deep;
 mod proptest_random;
 mod verify;
@@ -17,7 +19,9 @@ Usage: cargo xtask <command>
 
 Commands:
   arch        check workspace crates, their dependencies and types against ARCHITECTURE.md
+  coverage    print the line and region coverage of beast-core and write an HTML report
   docs        check that docs/ua and docs/en mirror each other and links resolve
+  fuzz-smoke  lint the fuzz targets and run each one briefly with a fixed seed (nightly)
   perft-deep  run the depth 6 perft tests of beast-core in release mode
   proptest-random
               run the tests of beast-core with a new proptest seed, printed first
@@ -41,7 +45,9 @@ fn run() -> Result<()> {
     }
     match command.as_deref() {
         Some("arch") => arch::run(&workspace_root()?),
+        Some("coverage") => coverage::run(&workspace_root()?),
         Some("docs") => docs::run(&workspace_root()?),
+        Some("fuzz-smoke") => fuzz_smoke::run(&workspace_root()?),
         Some("perft-deep") => perft_deep::run(&workspace_root()?),
         Some("proptest-random") => proptest_random::run(&workspace_root()?),
         Some("verify") => verify::run(&workspace_root()?),

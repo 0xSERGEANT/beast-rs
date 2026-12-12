@@ -19,4 +19,6 @@ pub(crate) mod bitboard;
 pub(crate) mod board_state;
 #[cfg(test)]
 mod generator;
+#[cfg(test)]
+pub(crate) mod testing;
 pub(crate) mod zobrist;
