@@ -14,6 +14,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | Crate | Allowed dependencies | Type |
 | --- | --- | --- |
 | `beast-core` | — | lib |
+| `beast-eval` | `beast-core` | lib |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -223,3 +224,32 @@ API and compares them with the Chess Programming Wiki values for the starting po
 and positions 3 to 6: depths 1 to 5 in every test run, and the same positions mirrored at depth 4.
 The depth 6 tests are `#[ignore]`d with a reason and run in release with `cargo xtask perft-deep`,
 a separate CI job; position 5 has no reference value at depth 6.
+
+## Layer 3: evaluation
+
+`crates/beast-eval` (`beast_eval`) scores a position for the search. The trait `Evaluator`, a
+score from the side to move, is all the search will see of it
+([ADR 0003](docs/en/decisions/0003-static-dispatch-search-knows-only-traits.md)). Everything else
+is behind the feature `classical`, on by default, which also brings in `serde` and `toml`; without
+it the crate is the trait alone, and `cargo xtask verify` lints that build too. The evaluation
+reads the position only through the Position API and `SquareSet`.
+
+| File in `crates/beast-eval/` | What it holds |
+| --- | --- |
+| `src/lib.rs` | the `Evaluator` trait |
+| `src/classical.rs` | `ClassicalEval`: every term for each color, recomputed for every position ([ADR 0008](docs/en/decisions/0008-evaluation-from-scratch.md), [ADR 0011](docs/en/decisions/0011-classical-evaluation-without-nnue.md)), and `evaluate_traced` |
+| `src/classical/trace.rs` | `Term` and `EvalTrace`: the contribution of each term for each color, from which the score is computed |
+| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
+| `src/classical/material.rs` | the piece values and the bishop pair |
+| `src/classical/psqt.rs` | the piece-square tables, read mirrored for Black |
+| `params/default.toml` | the default weights: PeSTO's piece values and tables, and weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)) |
+
+The terms follow [ADR 0033](docs/en/decisions/0033-definitions-of-the-evaluation-terms.md):
+material, piece-square tables and tempo, each a `TaperedScore` per color. `EvalTrace::score`
+takes White minus Black, blends it by `Position::game_phase` and negates it when Black is to move,
+and `evaluate_traced` returns that score with the trace, so the two cannot disagree.
+
+In TOML a weight is `[mg, eg]` and a piece-square table is two boards, `mg` and `eg`, of eight rows
+from rank 8 down to rank 1, as White sees the board. Every structure rejects unknown keys and
+requires every key, and a list of the wrong length is an error rather than cut short.
+`EvalParams::default()` parses `params/default.toml`, which `include_str!` builds into the crate.

@@ -32,6 +32,21 @@ pub fn run(root: &Path) -> Result<()> {
             "warnings",
         ],
     )?;
+    // Without `classical`, `beast-eval` is the `Evaluator` trait alone; this keeps it building.
+    cargo(
+        root,
+        &[
+            "clippy",
+            "-p",
+            "beast-eval",
+            "--no-default-features",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
     cargo(root, &["test", "--workspace", "--all-features", "--locked"])?;
     // The checks of ADR 0021 must hold where `debug_assert!` is off.
     cargo(root, &["test", "-p", "beast-core", "--release", "--locked"])?;

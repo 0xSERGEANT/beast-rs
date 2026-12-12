@@ -10,7 +10,7 @@ command.
 
 | Command | What it does |
 | --- | --- |
-| `cargo xtask verify` | every project check: formatting (of `fuzz/` too), clippy with warnings denied, tests, the tests of `beast-core` in a release build (where `debug_assert!` is off), rustdoc with warnings denied, `arch`, `docs` |
+| `cargo xtask verify` | every project check: formatting (of `fuzz/` too), clippy with warnings denied (also on `beast-eval` without its default features), tests, the tests of `beast-core` in a release build (where `debug_assert!` is off), rustdoc with warnings denied, `arch`, `docs` |
 | `cargo xtask arch` | compares workspace crates, their dependencies and types with [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `cargo xtask docs` | checks that `docs/ua/` and `docs/en/` mirror each other (same files; same headings per level, tables and code blocks) and that relative links in Markdown files resolve |
 | `cargo xtask proptest-random` | runs the tests of the workspace with a new proptest seed and prints it first; `PROPTEST_RNG_SEED=<seed> cargo test --workspace` repeats a failure ([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md), [ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)) |

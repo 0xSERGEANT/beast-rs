@@ -1,0 +1,21 @@
+[package]
+name = "beast-eval"
+description = "Position evaluation of the beast-rs engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["classical"]
+# `ClassicalEval`, its weights and their TOML form (ADR 0011, ADR 0031).
+classical = ["dep:serde", "dep:toml"]
+
+[dependencies]
+beast-core = { path = "../beast-core" }
+serde = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
+
+[lints]
+workspace = true
