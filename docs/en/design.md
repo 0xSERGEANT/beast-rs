@@ -534,3 +534,8 @@ Layer boundaries are also natural testing points: everything above a boundary is
 - The engine follows the FIDE Laws of Chess in force from 1 January 2023, the PGN standard of 12 March 1994, and the UCI description of April 2006 ([ADR 0027](decisions/0027-reference-standards.md)).
 - The fuzz targets in `fuzz/` build with a nightly compiler of a fixed date, while the workspace stays on stable; the short run in CI uses a fixed seed and a fixed number of runs ([ADR 0028](decisions/0028-fuzzing-toolchain-and-short-run.md)).
 - Coverage is measured with `cargo-llvm-cov` on the stable compiler ([ADR 0029](decisions/0029-coverage-with-cargo-llvm-cov.md)).
+- The Position API gains `king_zone(&self, c: Color) -> SquareSet`: the king square and every square the king attacks, the one zone that evaluation, search and arena use ([ADR 0030](decisions/0030-king-zone-in-the-position-api.md)).
+- `EvalParams` is read and written with `serde` and `toml` in `beast-eval` only; a `TaperedScore` is written as `[mg, eg]`, unknown and missing keys are errors, and the default weights live in `crates/beast-eval/params/default.toml` ([ADR 0031](decisions/0031-toml-form-of-eval-params.md)).
+- The initial piece values and piece-square tables are PeSTO's; the weights of the other terms start as small values chosen by hand ([ADR 0032](decisions/0032-source-of-the-initial-weights.md)).
+- Each evaluation term of section 8 has an exact definition in terms of the Position API ([ADR 0033](decisions/0033-definitions-of-the-evaluation-terms.md)).
+- The proptest configuration and a generator of random positions are shared by every crate through the `test-support` feature of `beast-core` ([ADR 0034](decisions/0034-property-test-support-for-every-crate.md)).
