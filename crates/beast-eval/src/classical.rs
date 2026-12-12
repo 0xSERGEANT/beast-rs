@@ -7,6 +7,10 @@ mod mobility;
 mod params;
 mod pawns;
 mod psqt;
+#[cfg(test)]
+mod relations;
+#[cfg(test)]
+mod symmetry;
 mod trace;
 
 use beast_core::position::Position;

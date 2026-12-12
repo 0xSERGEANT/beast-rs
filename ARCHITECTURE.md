@@ -245,6 +245,8 @@ reads the position only through the Position API and `SquareSet`.
 | `src/classical/mobility.rs` | mobility: the attacked squares of knights, bishops, rooks and queens without own pieces and not attacked by enemy pawns |
 | `src/classical/pawns.rs` | isolated, doubled and passed pawns, the last by rank from the pawn's own side |
 | `src/classical/king_safety.rs` | the attack on the enemy king zone of `Position::king_zone`, counted for the attacker, and the pawn shield one and two ranks ahead of the king |
+| `src/classical/symmetry.rs` | test only: property tests on random positions that a position and its mirror get the same score and every term swaps colors |
+| `src/classical/relations.rs` | test only: the signs of the weights and of each term, and relations between terms on chosen positions |
 | `params/default.toml` | the default weights: PeSTO's piece values and tables, and weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)) |
 
 The terms follow [ADR 0033](docs/en/decisions/0033-definitions-of-the-evaluation-terms.md):
@@ -259,3 +261,9 @@ and a piece-square table is two boards, `mg` and `eg`, of eight rows
 from rank 8 down to rank 1, as White sees the board. Every structure rejects unknown keys and
 requires every key, and a list of the wrong length is an error rather than cut short.
 `EvalParams::default()` parses `params/default.toml`, which `include_str!` builds into the crate.
+
+The property tests take their configuration and their random positions from
+`beast_core::test_support`, which the `dev-dependencies` of `beast-eval` turn on with the
+`test-support` feature
+([ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)), so
+`cargo xtask proptest-random` runs them with the same seed as the tests of `beast-core`.

@@ -33,6 +33,7 @@ name = "beast-eval"
 version = "0.1.0"
 dependencies = [
  "beast-core",
+ "proptest",
  "serde",
  "toml",
 ]
