@@ -532,3 +532,5 @@ Layer boundaries are also natural testing points: everything above a boundary is
 - The Position API gains `is_capture_stage(&self, mv: Move) -> bool`, true exactly for the moves of `generate::<Captures>` ([ADR 0023](decisions/0023-captures-category-and-capture-stage.md)).
 - `key()` returns the `Key` newtype instead of `u64` ([ADR 0024](decisions/0024-zobrist-key-newtype.md)).
 - The engine follows the FIDE Laws of Chess in force from 1 January 2023, the PGN standard of 12 March 1994, and the UCI description of April 2006 ([ADR 0027](decisions/0027-reference-standards.md)).
+- The fuzz targets in `fuzz/` build with a nightly compiler of a fixed date, while the workspace stays on stable; the short run in CI uses a fixed seed and a fixed number of runs ([ADR 0028](decisions/0028-fuzzing-toolchain-and-short-run.md)).
+- Coverage is measured with `cargo-llvm-cov` on the stable compiler ([ADR 0029](decisions/0029-coverage-with-cargo-llvm-cov.md)).
