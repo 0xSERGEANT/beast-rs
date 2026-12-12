@@ -4,8 +4,11 @@
 //!
 //! The submodules split the work: `fen` reads and writes FEN, `make` applies and takes back moves,
 //! `movegen` generates legal moves by category, `see` evaluates exchanges, `notation` reads moves
-//! in UCI and SAN notation, and `rules` holds the rules every position satisfies.
+//! in UCI and SAN notation, and `rules` holds the rules every position satisfies. The test-only
+//! `differential` compares the whole API with the `shakmaty` crate.
 
+#[cfg(test)]
+mod differential;
 mod fen;
 mod make;
 mod movegen;

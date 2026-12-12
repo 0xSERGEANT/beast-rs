@@ -13,6 +13,8 @@ reference = []
 
 [dev-dependencies]
 proptest.workspace = true
+# The reference move generator of the differential test (design doc, section 13).
+shakmaty.workspace = true
 
 [lints]
 workspace = true

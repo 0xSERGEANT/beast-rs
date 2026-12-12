@@ -121,6 +121,7 @@ attack tables.
 | `position/movegen.rs` | `generate::<G>` with the sealed `GenKind` categories `Captures`, `Quiets`, `Evasions`, `All`; `is_legal`, `gives_check`, `is_capture`, `is_capture_stage` ([ADR 0023](docs/en/decisions/0023-captures-category-and-capture-stage.md)), `captured_piece` |
 | `position/see.rs` | `see_ge`: static exchange evaluation with x-rays and pins per side ([ADR 0007](docs/en/decisions/0007-see-in-beast-core.md), [ADR 0022](docs/en/decisions/0022-see-contract.md)); its tests compare it with a slow exchange that plays each capture with `make_move` |
 | `position/notation.rs` | `parse_uci_move`, `parse_san` with the strict SAN grammar of PGN, and `MoveParseError` ([ADR 0020](docs/en/decisions/0020-strict-move-notation.md)) |
+| `position/differential.rs` | test only: the differential test against `shakmaty` ([ADR 0006](docs/en/decisions/0006-legal-move-generation-by-category.md)) |
 
 `make_move` pushes the current `StateInfo` (key, castling rights, en passant square, halfmove
 clock, fullmove number, checkers and the last change) on `history`, and `unmake_move` pops it, so
@@ -178,6 +179,14 @@ fixed positions with a fixed seed and checks every invariant above in each posit
 with the categories and `gives_check`. The tests that take moves back compare a test-only
 snapshot of every field of `Position`, which names each field, so a field added later is compared
 as soon as it compiles.
+
+The differential test in `position/differential.rs` plays random games from the same six perft
+positions in `beast-core` and in the `shakmaty` crate, and checks positions chosen for one rule
+each. In every position both must agree on the FEN, check, insufficient material and the set of
+legal moves; for every legal move on `gives_check` and `is_capture`; and the SAN that `shakmaty`
+writes for each move must read back through `parse_san` as the same move. `shakmaty` is a
+dev-dependency of `beast-core` (licensed GPL-3.0-or-later), so it is linked only into test
+binaries, never into the engine.
 
 `crates/beast-core/tests/perft.rs` counts the leaves of the legal move tree through the public
 API and compares them with the Chess Programming Wiki values for the starting position, Kiwipete
