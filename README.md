@@ -9,16 +9,43 @@ automatically on the first `cargo` command.
 
 | Command | What it does |
 | --- | --- |
-| `cargo xtask verify` | every project check: formatting, clippy with warnings denied, tests, the tests of `beast-core` in a release build (where `debug_assert!` is off), rustdoc with warnings denied, `arch`, `docs` |
+| `cargo xtask verify` | every project check: formatting (of `fuzz/` too), clippy with warnings denied, tests, the tests of `beast-core` in a release build (where `debug_assert!` is off), rustdoc with warnings denied, `arch`, `docs` |
 | `cargo xtask arch` | compares workspace crates, their dependencies and types with [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `cargo xtask docs` | checks that `docs/ua/` and `docs/en/` mirror each other (same files; same headings per level, tables and code blocks) and that relative links in Markdown files resolve |
 | `cargo xtask proptest-random` | runs the tests of `beast-core` with a new proptest seed and prints it first; `PROPTEST_RNG_SEED=<seed> cargo test -p beast-core` repeats a failure ([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md)) |
 | `cargo xtask perft-deep` | runs the depth 6 perft tests of `beast-core` in release mode; they are too slow for the debug build of the ordinary test run, which skips them |
+| `cargo xtask fuzz-smoke` | lints the fuzz targets in `fuzz/` and runs each one from an empty corpus with a fixed libFuzzer seed and 200 000 runs; needs `cargo-fuzz` and the nightly named in `fuzz/rust-toolchain.toml` ([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `cargo xtask verify` on every push
-to `main` and on every pull request, and `cargo xtask proptest-random` and `cargo xtask perft-deep`
-as separate jobs. `verify` always uses the fixed seed, so only the `proptest-random` job can fail
+to `main` and on every pull request, and `cargo xtask proptest-random`, `cargo xtask perft-deep` and
+`cargo xtask fuzz-smoke` as separate jobs. `verify` always uses the fixed seed, so only the `proptest-random` job can fail
 on a case that no earlier run reached; its log names the seed.
+
+### Fuzzing
+
+`fuzz/` holds the `cargo-fuzz` targets `from_fen`, `parse_uci_move` and `parse_san`. It is a
+workspace of its own whose `rust-toolchain.toml` names a nightly of a fixed date, because libFuzzer
+needs nightly compiler flags; the rest of the project stays on stable. Install the tool once:
+
+```bash
+cargo install cargo-fuzz --version 0.13.2 --locked
+```
+
+A long run of one target is started by hand from `fuzz/`, where that nightly applies, with a time
+limit in seconds; it keeps its corpus in `fuzz/corpus/` and a crashing input in `fuzz/artifacts/`,
+neither of which is committed:
+
+```bash
+cargo fuzz run parse_san -- -max_total_time=3600
+```
+
+A crash becomes a named unit test of the parser in the same change as the fix. On Windows the
+targets also need the C++ address sanitizer component of Visual Studio
+(`Microsoft.VisualStudio.Component.VC.ASAN`). `cargo xtask fuzz-smoke` finds its runtime
+`clang_rt.asan_dynamic-x86_64.dll` with `vswhere` and puts its directory on `PATH`; a long run by
+hand needs that directory, `VC\Tools\MSVC\<version>\bin\Hostx64\x64` of the Visual Studio
+install, on `PATH` too, for example in the Developer PowerShell of Visual Studio. CI runs the short
+run on Linux.
 
 Git hooks in [`.githooks/`](.githooks) run the same checks locally: `pre-commit` runs
 `cargo fmt --all --check`, `pre-push` runs `cargo xtask verify`. Enable them once per clone:

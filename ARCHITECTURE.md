@@ -16,6 +16,25 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-core` | — | lib |
 | `xtask` | — | bin |
 
+## Fuzzing
+
+`fuzz/` is not a member of the workspace: it is a workspace of its own whose
+`rust-toolchain.toml` names a nightly of a fixed date, which the libFuzzer flags of `cargo-fuzz`
+need, while the workspace stays on stable
+([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)). It depends only on
+`beast-core` and `libfuzzer-sys`.
+
+| File in `fuzz/` | What it checks |
+| --- | --- |
+| `fuzz_targets/from_fen.rs` | `from_fen` never panics, and an accepted position prints a FEN that reads back as the same position |
+| `fuzz_targets/parse_uci_move.rs` | `parse_uci_move` never panics in three fixed positions, and an accepted move is legal and prints as its input |
+| `fuzz_targets/parse_san.rs` | `parse_san` never panics in four fixed positions, and an accepted move is legal |
+
+`cargo xtask fuzz-smoke` lints the targets with that nightly and runs each one from an empty corpus
+in `target/fuzz-smoke/` with a fixed libFuzzer seed and a fixed number of runs, so every run of one
+commit checks the same inputs. `cargo xtask verify` checks the formatting of `fuzz/`, which needs
+no nightly.
+
 ## Layer 0: domain types
 
 `crates/beast-core/src/types/` (`beast_core::types`) holds chess concepts as newtypes and enums;

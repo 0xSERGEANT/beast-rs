@@ -8,6 +8,17 @@ use anyhow::{Context, Result, bail};
 
 pub fn run(root: &Path) -> Result<()> {
     cargo(root, &["fmt", "--all", "--check"])?;
+    // `fuzz/` is a workspace of its own (ADR 0028); its formatting needs no nightly.
+    cargo(
+        root,
+        &[
+            "fmt",
+            "--manifest-path",
+            "fuzz/Cargo.toml",
+            "--all",
+            "--check",
+        ],
+    )?;
     cargo(
         root,
         &[

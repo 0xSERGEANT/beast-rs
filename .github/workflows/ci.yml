@@ -34,6 +34,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask proptest-random
 
+  fuzz-smoke:
+    name: cargo xtask fuzz-smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      # The dated nightly of fuzz/rust-toolchain.toml (ADR 0028).
+      - run: rustup toolchain install
+        working-directory: fuzz
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            fuzz -> target
+      - run: cargo install cargo-fuzz --version 0.13.2 --locked
+      - run: cargo xtask fuzz-smoke
+
   perft-deep:
     name: cargo xtask perft-deep
     runs-on: ubuntu-latest
