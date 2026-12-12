@@ -10,13 +10,35 @@ pub enum Term {
     Material,
     /// The piece-square tables.
     Psqt,
+    /// The safe squares of knights, bishops, rooks and queens.
+    Mobility,
+    /// The penalty for isolated pawns.
+    IsolatedPawns,
+    /// The penalty for doubled pawns.
+    DoubledPawns,
+    /// The bonus for passed pawns.
+    PassedPawns,
+    /// The attack on the enemy king zone, counted for the attacking side.
+    KingAttack,
+    /// The pawn shield in front of the own king.
+    PawnShield,
     /// The bonus for the side to move.
     Tempo,
 }
 
 impl Term {
     /// Every term, in the order of the discriminants.
-    pub const ALL: [Self; 3] = [Self::Material, Self::Psqt, Self::Tempo];
+    pub const ALL: [Self; 9] = [
+        Self::Material,
+        Self::Psqt,
+        Self::Mobility,
+        Self::IsolatedPawns,
+        Self::DoubledPawns,
+        Self::PassedPawns,
+        Self::KingAttack,
+        Self::PawnShield,
+        Self::Tempo,
+    ];
 }
 
 /// The contribution of every term for each color, before the blend by phase.

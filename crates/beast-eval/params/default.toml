@@ -21,6 +21,33 @@ queen = [1025, 936]
 # The bonus for two or more bishops of one side. Chosen by hand.
 bishop_pair = [25, 50]
 
+# Per square that a piece attacks, without a piece of its own side and not attacked by an enemy
+# pawn. Chosen by hand.
+[mobility]
+knight = [4, 4]
+bishop = [5, 5]
+rook = [2, 4]
+queen = [1, 2]
+
+# Penalties per isolated or doubled pawn, and the bonus of a passed pawn for each of ranks 2 to 7,
+# counted from its own side; on top of the pawn table, which already grows toward promotion.
+# Chosen by hand.
+[pawns]
+isolated = [-5, -15]
+doubled = [-10, -20]
+passed = [[0, 5], [0, 10], [5, 20], [15, 35], [30, 60], [50, 100]]
+
+# Per square of the enemy king zone that a piece attacks, and per pawn of the shield one or two
+# ranks ahead of the own king. Both matter while there is material to attack with, so they fade
+# out toward the endgame. Chosen by hand.
+[king_safety]
+knight = [8, 0]
+bishop = [5, 0]
+rook = [6, 0]
+queen = [10, 0]
+shield_first = [10, 0]
+shield_second = [5, 0]
+
 # Each table is the value of a piece of White on every square, without the piece value: `mg` for
 # the middlegame and `eg` for the endgame, eight rows from rank 8 down to rank 1, files a to h,
 # as White sees the board. A piece of Black reads the table of its kind mirrored.

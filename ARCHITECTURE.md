@@ -239,17 +239,23 @@ reads the position only through the Position API and `SquareSet`.
 | `src/lib.rs` | the `Evaluator` trait |
 | `src/classical.rs` | `ClassicalEval`: every term for each color, recomputed for every position ([ADR 0008](docs/en/decisions/0008-evaluation-from-scratch.md), [ADR 0011](docs/en/decisions/0011-classical-evaluation-without-nnue.md)), and `evaluate_traced` |
 | `src/classical/trace.rs` | `Term` and `EvalTrace`: the contribution of each term for each color, from which the score is computed |
-| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
+| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, `MobilityParams`, `PawnParams`, `KingSafetyParams`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
 | `src/classical/material.rs` | the piece values and the bishop pair |
 | `src/classical/psqt.rs` | the piece-square tables, read mirrored for Black |
+| `src/classical/mobility.rs` | mobility: the attacked squares of knights, bishops, rooks and queens without own pieces and not attacked by enemy pawns |
+| `src/classical/pawns.rs` | isolated, doubled and passed pawns, the last by rank from the pawn's own side |
+| `src/classical/king_safety.rs` | the attack on the enemy king zone of `Position::king_zone`, counted for the attacker, and the pawn shield one and two ranks ahead of the king |
 | `params/default.toml` | the default weights: PeSTO's piece values and tables, and weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)) |
 
 The terms follow [ADR 0033](docs/en/decisions/0033-definitions-of-the-evaluation-terms.md):
-material, piece-square tables and tempo, each a `TaperedScore` per color. `EvalTrace::score`
+material, piece-square tables, mobility, isolated, doubled and passed pawns, the attack on the
+king zone, the pawn shield and tempo, each a `TaperedScore` per color and a `Term` of its own in
+the trace. `EvalTrace::score`
 takes White minus Black, blends it by `Position::game_phase` and negates it when Black is to move,
 and `evaluate_traced` returns that score with the trace, so the two cannot disagree.
 
-In TOML a weight is `[mg, eg]` and a piece-square table is two boards, `mg` and `eg`, of eight rows
+In TOML a weight is `[mg, eg]`, the passed pawn bonus a list of six such pairs for ranks 2 to 7,
+and a piece-square table is two boards, `mg` and `eg`, of eight rows
 from rank 8 down to rank 1, as White sees the board. Every structure rejects unknown keys and
 requires every key, and a list of the wrong length is an error rather than cut short.
 `EvalParams::default()` parses `params/default.toml`, which `include_str!` builds into the crate.

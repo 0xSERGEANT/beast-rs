@@ -28,6 +28,12 @@ pub struct EvalParams {
     pub material: MaterialParams,
     /// The piece-square tables.
     pub psqt: PsqtParams,
+    /// The weights of mobility.
+    pub mobility: MobilityParams,
+    /// The weights of the pawn structure.
+    pub pawns: PawnParams,
+    /// The weights of king safety.
+    pub king_safety: KingSafetyParams,
 }
 
 impl EvalParams {
@@ -135,6 +141,106 @@ impl PsqtParams {
     }
 }
 
+/// The weight of one safe square that a knight, a bishop, a rook or a queen attacks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MobilityParams {
+    /// Per safe square of a knight.
+    #[serde(with = "pair")]
+    pub knight: TaperedScore,
+    /// Per safe square of a bishop.
+    #[serde(with = "pair")]
+    pub bishop: TaperedScore,
+    /// Per safe square of a rook.
+    #[serde(with = "pair")]
+    pub rook: TaperedScore,
+    /// Per safe square of a queen.
+    #[serde(with = "pair")]
+    pub queen: TaperedScore,
+}
+
+impl MobilityParams {
+    /// The weight per safe square of a piece of `kind`; zero for pawns and kings, whose mobility
+    /// is not counted.
+    #[must_use]
+    pub const fn per_square(&self, kind: PieceKind) -> TaperedScore {
+        match kind {
+            PieceKind::Knight => self.knight,
+            PieceKind::Bishop => self.bishop,
+            PieceKind::Rook => self.rook,
+            PieceKind::Queen => self.queen,
+            PieceKind::Pawn | PieceKind::King => TaperedScore::ZERO,
+        }
+    }
+}
+
+/// The weights of isolated, doubled and passed pawns.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PawnParams {
+    /// Per isolated pawn; a penalty, so usually negative.
+    #[serde(with = "pair")]
+    pub isolated: TaperedScore,
+    /// Per pawn with a pawn of its side ahead on its file; a penalty, so usually negative.
+    #[serde(with = "pair")]
+    pub doubled: TaperedScore,
+    /// Per passed pawn, by its rank counted from its own side: ranks 2 to 7.
+    #[serde(with = "pairs")]
+    pub passed: [TaperedScore; 6],
+}
+
+impl PawnParams {
+    /// The bonus of a passed pawn on `rank`, counted from its own side, `1..=6` for ranks 2 to 7;
+    /// zero for any other rank, where no pawn stands.
+    #[must_use]
+    pub const fn passed_on(&self, rank: usize) -> TaperedScore {
+        if rank >= 1 && rank <= self.passed.len() {
+            self.passed[rank - 1]
+        } else {
+            TaperedScore::ZERO
+        }
+    }
+}
+
+/// The weights of the attack on the enemy king zone and of the pawn shield.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KingSafetyParams {
+    /// Per square of the enemy king zone that a knight attacks.
+    #[serde(with = "pair")]
+    pub knight: TaperedScore,
+    /// Per square of the enemy king zone that a bishop attacks.
+    #[serde(with = "pair")]
+    pub bishop: TaperedScore,
+    /// Per square of the enemy king zone that a rook attacks.
+    #[serde(with = "pair")]
+    pub rook: TaperedScore,
+    /// Per square of the enemy king zone that a queen attacks.
+    #[serde(with = "pair")]
+    pub queen: TaperedScore,
+    /// Per pawn of the shield one rank ahead of the king.
+    #[serde(with = "pair")]
+    pub shield_first: TaperedScore,
+    /// Per pawn of the shield two ranks ahead of the king.
+    #[serde(with = "pair")]
+    pub shield_second: TaperedScore,
+}
+
+impl KingSafetyParams {
+    /// The weight per attacked square of the enemy king zone for a piece of `kind`; zero for
+    /// pawns and kings, whose attacks are not counted.
+    #[must_use]
+    pub const fn per_attack(&self, kind: PieceKind) -> TaperedScore {
+        match kind {
+            PieceKind::Knight => self.knight,
+            PieceKind::Bishop => self.bishop,
+            PieceKind::Rook => self.rook,
+            PieceKind::Queen => self.queen,
+            PieceKind::Pawn | PieceKind::King => TaperedScore::ZERO,
+        }
+    }
+}
+
 /// A value for a piece of White on every square; a piece of Black reads the square mirrored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "TableForm", into = "TableForm")]
@@ -218,6 +324,14 @@ mod pair {
     use serde::de::Error;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+    /// The score of `values`, which must be exactly two integers, `[mg, eg]`.
+    pub(super) fn score<E: Error>(values: Vec<i32>) -> Result<TaperedScore, E> {
+        let len = values.len();
+        let [mg, eg] = <[i32; 2]>::try_from(values)
+            .map_err(|_| E::invalid_length(len, &"two integers, [mg, eg]"))?;
+        Ok(TaperedScore::new(mg, eg))
+    }
+
     /// Writes `score` as `[mg, eg]`.
     #[expect(
         clippy::trivially_copy_pass_by_ref,
@@ -235,11 +349,39 @@ mod pair {
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<TaperedScore, D::Error> {
-        let values = Vec::<i32>::deserialize(deserializer)?;
-        let len = values.len();
-        let [mg, eg] = <[i32; 2]>::try_from(values)
-            .map_err(|_| D::Error::invalid_length(len, &"two integers, [mg, eg]"))?;
-        Ok(TaperedScore::new(mg, eg))
+        score(Vec::<i32>::deserialize(deserializer)?)
+    }
+}
+
+/// The form of a fixed number of scores, a list of `[mg, eg]` pairs, for
+/// `#[serde(with = "pairs")]`.
+mod pairs {
+    use beast_core::types::TaperedScore;
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    /// Writes `scores` as a list of `[mg, eg]` pairs.
+    pub(super) fn serialize<S: Serializer, const N: usize>(
+        scores: &[TaperedScore; N],
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let pairs: Vec<[i32; 2]> = scores.iter().map(|s| [s.mg(), s.eg()]).collect();
+        pairs.serialize(serializer)
+    }
+
+    /// Reads a list of exactly `N` pairs `[mg, eg]`. Vectors again, so that a longer list is an
+    /// error rather than cut short.
+    pub(super) fn deserialize<'de, D: Deserializer<'de>, const N: usize>(
+        deserializer: D,
+    ) -> Result<[TaperedScore; N], D::Error> {
+        let lists = Vec::<Vec<i32>>::deserialize(deserializer)?;
+        let len = lists.len();
+        let scores = lists
+            .into_iter()
+            .map(super::pair::score)
+            .collect::<Result<Vec<_>, D::Error>>()?;
+        <[TaperedScore; N]>::try_from(scores)
+            .map_err(|_| D::Error::invalid_length(len, &"one [mg, eg] pair per rank 2 to 7"))
     }
 }
 
@@ -310,6 +452,29 @@ mod tests {
         }
     }
 
+    /// Pawns and kings have no weight for mobility or the king attack, and every other kind has
+    /// its own.
+    #[test]
+    fn weights_per_piece_kind() {
+        let params = EvalParams::default();
+        for kind in [PieceKind::Pawn, PieceKind::King] {
+            assert_eq!(params.mobility.per_square(kind), TaperedScore::ZERO);
+            assert_eq!(params.king_safety.per_attack(kind), TaperedScore::ZERO);
+        }
+        let mobility = &params.mobility;
+        let attack = &params.king_safety;
+        let kinds = [
+            (PieceKind::Knight, mobility.knight, attack.knight),
+            (PieceKind::Bishop, mobility.bishop, attack.bishop),
+            (PieceKind::Rook, mobility.rook, attack.rook),
+            (PieceKind::Queen, mobility.queen, attack.queen),
+        ];
+        for (kind, square, zone) in kinds {
+            assert_eq!(mobility.per_square(kind), square, "{kind:?}");
+            assert_eq!(attack.per_attack(kind), zone, "{kind:?}");
+        }
+    }
+
     /// Written weights read back as the same weights.
     #[test]
     fn written_weights_read_back() {
@@ -317,6 +482,7 @@ mod tests {
         let mut changed = params.clone();
         changed.tempo = TaperedScore::new(-3, 7);
         changed.psqt.queen = changed.psqt.rook.clone();
+        changed.pawns.passed[5] = TaperedScore::new(1, -1);
         for params in [params, changed] {
             assert_eq!(EvalParams::from_toml(&params.to_toml()).ok(), Some(params));
         }
@@ -329,6 +495,7 @@ mod tests {
             format!("aggression = [1, 1]\n{DEFAULT}"),
             DEFAULT.replace("[material]\n", "[material]\nking = [0, 0]\n"),
             DEFAULT.replace("[psqt.rook]\n", "[psqt.rook]\nmid = 0\n"),
+            DEFAULT.replace("[pawns]\n", "[pawns]\nbackward = [0, 0]\n"),
             format!("{DEFAULT}\n[psqt.archbishop]\nmg = []\n"),
         ];
         for text in texts {
@@ -343,6 +510,8 @@ mod tests {
             DEFAULT.replace("tempo = [10, 5]\n", ""),
             DEFAULT.replace("bishop_pair = [25, 50]\n", ""),
             DEFAULT.replace("[psqt.king]", "[psqt.unused]"),
+            DEFAULT.replace("shield_second = [5, 0]\n", ""),
+            DEFAULT.replace("[mobility]", "[unused]"),
         ];
         for text in texts {
             assert_ne!(text, DEFAULT);
@@ -359,6 +528,9 @@ mod tests {
             DEFAULT.replace("tempo = [10, 5]", "tempo = [10, 5, 0]"),
             DEFAULT.replace("tempo = [10, 5]", "tempo = [10.5, 5]"),
             DEFAULT.replace("tempo = [10, 5]", "tempo = []"),
+            DEFAULT.replace("passed = [[0, 5], ", "passed = ["),
+            DEFAULT.replace("[50, 100]]", "[50, 100], [80, 150]]"),
+            DEFAULT.replace("[50, 100]]", "[50, 100, 0]]"),
             DEFAULT.replacen("    [   0,    0,", "    [   0,    0,    0,", 1),
             DEFAULT.replacen("    [   0,    0,    0,", "    [   0,    0,", 1),
             DEFAULT.replacen(

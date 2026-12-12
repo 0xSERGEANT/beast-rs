@@ -16,8 +16,8 @@ mod classical;
 
 #[cfg(feature = "classical")]
 pub use classical::{
-    ClassicalEval, EvalParams, EvalTrace, MaterialParams, ParamsError, PsqtParams, SquareTable,
-    Term,
+    ClassicalEval, EvalParams, EvalTrace, KingSafetyParams, MaterialParams, MobilityParams,
+    ParamsError, PawnParams, PsqtParams, SquareTable, Term,
 };
 
 /// An evaluation of positions, the one interface between the search and the evaluation.

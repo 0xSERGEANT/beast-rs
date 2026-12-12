@@ -1,17 +1,23 @@
 //! [`ClassicalEval`], the classical tapered evaluation (ADR 0011): the terms of ADR 0033 for each
 //! color under the weights of an [`EvalParams`], blended by the game phase.
 
+mod king_safety;
 mod material;
+mod mobility;
 mod params;
+mod pawns;
 mod psqt;
 mod trace;
 
 use beast_core::position::Position;
-use beast_core::types::{Color, PieceKind, Score};
+use beast_core::types::{Color, PieceKind, Score, Square, SquareSet, TaperedScore};
 
 use crate::Evaluator;
 
-pub use params::{EvalParams, MaterialParams, ParamsError, PsqtParams, SquareTable};
+pub use params::{
+    EvalParams, KingSafetyParams, MaterialParams, MobilityParams, ParamsError, PawnParams,
+    PsqtParams, SquareTable,
+};
 pub use trace::{EvalTrace, Term};
 
 /// Every piece kind, for the terms that look at each.
@@ -23,6 +29,11 @@ const PIECE_KINDS: [PieceKind; 6] = [
     PieceKind::Queen,
     PieceKind::King,
 ];
+
+/// The set of the one square `sq`.
+fn square_set(sq: Square) -> SquareSet {
+    SquareSet::file(sq.file()) & SquareSet::rank(sq.rank())
+}
 
 /// The classical evaluation: every term for each color under the weights of an [`EvalParams`],
 /// blended by the game phase, from scratch for every position (ADR 0008).
@@ -50,13 +61,28 @@ impl ClassicalEval {
     pub fn evaluate_traced(&self, pos: &Position) -> (Score, EvalTrace) {
         let mut trace = EvalTrace::default();
         for color in [Color::White, Color::Black] {
-            let material = material::material(pos, &self.params.material, color);
-            trace.add(Term::Material, color, material);
-            let placement = psqt::placement(pos, &self.params.psqt, color);
-            trace.add(Term::Psqt, color, placement);
+            for term in Term::ALL {
+                trace.add(term, color, self.term(pos, term, color));
+            }
         }
-        trace.add(Term::Tempo, pos.side_to_move(), self.params.tempo);
         (trace.score(pos.side_to_move(), pos.game_phase()), trace)
+    }
+
+    /// The contribution of `term` for `color` in `pos`. The tempo goes to the side to move only.
+    fn term(&self, pos: &Position, term: Term, color: Color) -> TaperedScore {
+        let params = &self.params;
+        match term {
+            Term::Material => material::material(pos, &params.material, color),
+            Term::Psqt => psqt::placement(pos, &params.psqt, color),
+            Term::Mobility => mobility::mobility(pos, &params.mobility, color),
+            Term::IsolatedPawns => pawns::isolated(pos, &params.pawns, color),
+            Term::DoubledPawns => pawns::doubled(pos, &params.pawns, color),
+            Term::PassedPawns => pawns::passed(pos, &params.pawns, color),
+            Term::KingAttack => king_safety::king_attack(pos, &params.king_safety, color),
+            Term::PawnShield => king_safety::pawn_shield(pos, &params.king_safety, color),
+            Term::Tempo if color == pos.side_to_move() => params.tempo,
+            Term::Tempo => TaperedScore::ZERO,
+        }
     }
 }
 
@@ -71,7 +97,7 @@ impl Evaluator for ClassicalEval {
 pub(crate) mod tests {
     //! The helpers of every term's tests, and the tests of the sum.
 
-    use beast_core::types::{File, Phase, Rank, Square, TaperedScore};
+    use beast_core::types::{File, Phase, Rank};
 
     use super::*;
 
@@ -91,6 +117,60 @@ pub(crate) mod tests {
             panic!("{name} is not a square name");
         };
         Square::from_coords(file, rank)
+    }
+
+    /// The set of the squares named in `names`.
+    pub(crate) fn set(names: &[&str]) -> SquareSet {
+        names
+            .iter()
+            .fold(SquareSet::EMPTY, |set, name| set | square_set(sq(name)))
+    }
+
+    /// Every term of the trace is the term computed on its own, for each color.
+    #[test]
+    fn trace_holds_every_term() {
+        let eval = ClassicalEval::default();
+        let pos = position("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+        let (_, trace) = eval.evaluate_traced(&pos);
+        let params = eval.params();
+        for color in [Color::White, Color::Black] {
+            let expected = [
+                (
+                    Term::Material,
+                    material::material(&pos, &params.material, color),
+                ),
+                (Term::Psqt, psqt::placement(&pos, &params.psqt, color)),
+                (
+                    Term::Mobility,
+                    mobility::mobility(&pos, &params.mobility, color),
+                ),
+                (
+                    Term::IsolatedPawns,
+                    pawns::isolated(&pos, &params.pawns, color),
+                ),
+                (
+                    Term::DoubledPawns,
+                    pawns::doubled(&pos, &params.pawns, color),
+                ),
+                (Term::PassedPawns, pawns::passed(&pos, &params.pawns, color)),
+                (
+                    Term::KingAttack,
+                    king_safety::king_attack(&pos, &params.king_safety, color),
+                ),
+                (
+                    Term::PawnShield,
+                    king_safety::pawn_shield(&pos, &params.king_safety, color),
+                ),
+            ];
+            for (term, score) in expected {
+                assert_eq!(trace.get(term, color), score, "{term:?} {color:?}");
+            }
+        }
+        assert_ne!(trace.get(Term::Mobility, Color::White), TaperedScore::ZERO);
+        assert_ne!(
+            trace.get(Term::KingAttack, Color::Black),
+            TaperedScore::ZERO
+        );
     }
 
     /// The starting position is equal for both sides, so its score is the tempo at full phase,
