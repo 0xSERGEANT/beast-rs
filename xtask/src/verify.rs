@@ -47,6 +47,9 @@ pub fn run(root: &Path) -> Result<()> {
             "warnings",
         ],
     )?;
+    // `beast-search` alone, without the features other crates turn on: it must build with only
+    // the `Evaluator` trait of `beast-eval` (ADR 0003).
+    cargo(root, &["check", "-p", "beast-search", "--locked"])?;
     cargo(root, &["test", "--workspace", "--all-features", "--locked"])?;
     // The checks of ADR 0021 must hold where `debug_assert!` is off.
     cargo(root, &["test", "-p", "beast-core", "--release", "--locked"])?;

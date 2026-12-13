@@ -15,6 +15,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | --- | --- | --- |
 | `beast-core` | — | lib |
 | `beast-eval` | `beast-core` | lib |
+| `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -269,3 +270,37 @@ The property tests take their configuration and their random positions from
 `test-support` feature
 ([ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)), so
 `cargo xtask proptest-random` runs them with the same seed as the tests of `beast-core`.
+
+## Layer 4: search
+
+`crates/beast-search` (`beast_search`) is `Searcher<E: Evaluator, P: SearchPolicy>`
+([ADR 0003](docs/en/decisions/0003-static-dispatch-search-knows-only-traits.md)). It depends on
+`beast-eval` with `default-features = false`, so it sees only the `Evaluator` trait;
+`cargo xtask verify` runs `cargo check -p beast-search` on its own, which fails if the search ever
+names `ClassicalEval`. The search reads the position only through the Position API.
+
+| File in `crates/beast-search/src/` | What it holds |
+| --- | --- |
+| `lib.rs` | the public API |
+| `policy.rs` | `SearchPolicy` and `ClassicalPolicy` |
+| `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
+| `pvs.rs` | principal variation search, the limits of one search, draws by the rules and mate scores |
+| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls, and an observer that keeps every report |
+
+`SearchPolicy` is the extension point through which a style changes the search: every method has
+the default of the classical engine, so `ClassicalPolicy` holds no code, and a style overrides
+only what it changes. The search asks it for the score of a draw, with the side to move at the
+root, and negates that score where the other side moves
+([ADR 0038](docs/en/decisions/0038-draws-draw-score-and-quiescence.md)).
+
+`Searcher::search` deepens one ply at a time and reports every completed iteration to its
+`SearchObserver`; the result is that of the last completed iteration
+([ADR 0035](docs/en/decisions/0035-search-limits-nodes-and-result.md)). A node is the root and
+every position reached by a move. The node limit is checked before every node, so a node-limited
+search visits exactly that many nodes and is reproducible
+([ADR 0010](docs/en/decisions/0010-single-threaded-deterministic-search.md)); the `stop` flag and
+the move time are read every 1024 nodes. Depth 1 runs without limits, so a root with a legal move
+always has a best move, and a root without one returns `best: None`. The first root move of each
+iteration is the best of the previous one. Every node but the root is first checked for a draw by
+repetition, insufficient material or the fifty-move rule; a mate on the hundredth half-move
+stands. The leaves are scored by the evaluation.
