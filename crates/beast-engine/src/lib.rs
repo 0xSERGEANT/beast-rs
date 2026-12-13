@@ -14,5 +14,9 @@ pub mod options;
 pub mod time;
 
 pub use engine::{Engine, EngineConfig, PositionError, SearchHandle};
+// The protocol layer depends on this crate alone (ADR 0001), so the types it reads from a search
+// come from here.
+pub use beast_core::types::{Depth, Move};
+pub use beast_search::{IterationInfo, SearchObserver, SearchResult};
 pub use options::OptionError;
 pub use time::{GoRequest, TimePolicy};

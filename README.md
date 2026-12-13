@@ -2,6 +2,32 @@
 
 beast-rs is a UCI chess engine written in Rust with an adjustable playing style. A single aggression coefficient in [0, 1] drives six evaluation and search parameters: at 0 the engine plays a calm, material-first game, and as the coefficient rises to 1 it shifts toward initiative and attacks on the king. The engine is built as a reproducible experiment on how aggression changes playing strength and style: it is designed to be single-threaded, deterministic in node-limited mode, and covered by perft, differential, property-based, and fuzz tests.
 
+## Running the engine
+
+Build the engine, the binary `beast-uci`, in release mode:
+
+```bash
+cargo build --release --locked --package beast-uci
+```
+
+The binary is `target/release/beast-uci` (`beast-uci.exe` on Windows). It speaks UCI on stdin and
+stdout, so any UCI GUI can play it, Cute Chess, Arena or BanksiaGUI among them: add it in the
+GUI's list of engines as a UCI engine with this file as the command, and no arguments. It has two
+options: `Hash`, the transposition table in megabytes (1 to 1024, default 16), and
+`NodesPerMove`, which searches every move to that many nodes when it is above 0, the
+deterministic mode. With neither the clock nor a limit in `go`, it spends 50 ms on a move, and
+never more than a twentieth of the time it has left
+([ADR 0044](docs/en/decisions/0044-time-policy-and-go-limits.md)).
+
+It can also be driven by hand; the engine answers each line as it arrives:
+
+```text
+uci
+position startpos moves e2e4
+go movetime 1000
+quit
+```
+
 ## Development
 
 Requires [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml`, with the
@@ -26,7 +52,8 @@ on a case that no earlier run reached; its log names the seed.
 
 ### Fuzzing
 
-`fuzz/` holds the `cargo-fuzz` targets `from_fen`, `parse_uci_move` and `parse_san`. It is a
+`fuzz/` holds the `cargo-fuzz` targets `from_fen`, `parse_uci_move`, `parse_san` and
+`uci_command`. It is a
 workspace of its own whose `rust-toolchain.toml` names a nightly of a fixed date, because libFuzzer
 needs nightly compiler flags; the rest of the project stays on stable. Install the tool once:
 

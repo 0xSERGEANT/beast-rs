@@ -14,7 +14,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail, ensure};
 
 /// The fuzz targets in `fuzz/fuzz_targets/`.
-const TARGETS: [&str; 3] = ["from_fen", "parse_uci_move", "parse_san"];
+const TARGETS: [&str; 4] = ["from_fen", "parse_uci_move", "parse_san", "uci_command"];
 
 /// The libFuzzer seed of every target: the ASCII bytes of `beas`.
 const SEED: u32 = 0x6265_6173;

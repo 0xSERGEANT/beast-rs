@@ -17,6 +17,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-eval` | `beast-core` | lib |
 | `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
 | `beast-engine` | `beast-core`, `beast-eval`, `beast-search` | lib |
+| `beast-uci` | `beast-engine` | lib + bin |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -25,13 +26,14 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 `rust-toolchain.toml` names a nightly of a fixed date, which the libFuzzer flags of `cargo-fuzz`
 need, while the workspace stays on stable
 ([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)). It depends only on
-`beast-core` and `libfuzzer-sys`.
+`beast-core`, `beast-uci` and `libfuzzer-sys`.
 
 | File in `fuzz/` | What it checks |
 | --- | --- |
 | `fuzz_targets/from_fen.rs` | `from_fen` never panics, and an accepted position prints a FEN that reads back as the same position |
 | `fuzz_targets/parse_uci_move.rs` | `parse_uci_move` never panics in three fixed positions, and an accepted move is legal and prints as its input |
 | `fuzz_targets/parse_san.rs` | `parse_san` never panics in four fixed positions, and an accepted move is legal |
+| `fuzz_targets/uci_command.rs` | the UCI parser and the FEN repair never panic, a line reads as the same command whatever whitespace separates its words, and a repaired FEN needs no more repair |
 
 `cargo xtask fuzz-smoke` lints the targets with that nightly and runs each one from an empty corpus
 in `target/fuzz-smoke/` with a fixed libFuzzer seed and a fixed number of runs, so every run of one
@@ -369,3 +371,30 @@ A request's own `depth`, `nodes` or `movetime` limit the search exactly; `infini
 search until `stop`; otherwise the time policy decides: 50 ms per move by default, never more than
 a twentieth of the side's own remaining time, or a fixed node count when `NodesPerMove` is above 0
 ([ADR 0044](docs/en/decisions/0044-time-policy-and-go-limits.md)).
+
+The engine re-exports the few types of the lower crates that the protocol layer reads from a
+search: `Depth`, `Move`, `IterationInfo`, `SearchObserver` and `SearchResult`, so that `beast-uci`
+depends on `beast-engine` alone.
+
+## Layer 7: UCI
+
+`crates/beast-uci` (`beast_uci`) speaks the UCI protocol
+([ADR 0045](docs/en/decisions/0045-uci-parser-and-session.md)); the binary `beast-uci` is the
+engine a GUI starts.
+
+| File in `crates/beast-uci/src/` | What it holds |
+| --- | --- |
+| `lib.rs` | the public API |
+| `parser.rs` | `parse`, from a line to a `Command` with its `GoParams`, and `repair_fen` |
+| `session.rs` | `Session`, which handles one `Event` at a time, and `run`, which feeds it stdin |
+| `main.rs` | the binary: a session of the default engine on stdin and stdout |
+
+`parse` is a pure function, a fuzz target: it skips words before a known command and unknown
+words inside one, and checks neither FENs nor moves. `run` starts a thread that reads the lines of
+the input into a channel; each search sends its reports and its end to the same channel, so the
+session prints in the order things happen and answers `isready` and `stop` while a search runs.
+The commands that change what a search uses, `position`, `setoption` and `ucinewgame`, wait in the
+session until the running search ends and apply right after its `bestmove`: the engine methods
+they call would otherwise block the session on the searcher, and a `stop` could not arrive. A
+`go` during a search is refused with an `info string`, as is every error; `quit` and the end of
+the input stop the search, print its `bestmove` and end the session.
