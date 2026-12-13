@@ -78,3 +78,18 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask bench
+
+  match:
+    name: cargo xtask match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build fastchess v1.8.3-alpha
+        run: |
+          git clone --depth 1 --branch v1.8.3-alpha https://github.com/Disservin/fastchess "$RUNNER_TEMP/fastchess"
+          make -C "$RUNNER_TEMP/fastchess" -j
+      - run: cargo xtask match
+        env:
+          FASTCHESS: ${{ runner.temp }}/fastchess/fastchess

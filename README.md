@@ -2,6 +2,52 @@
 
 beast-rs is a UCI chess engine written in Rust with an adjustable playing style. A single aggression coefficient in [0, 1] drives six evaluation and search parameters: at 0 the engine plays a calm, material-first game, and as the coefficient rises to 1 it shifts toward initiative and attacks on the king. The engine is built as a reproducible experiment on how aggression changes playing strength and style: it is designed to be single-threaded, deterministic in node-limited mode, and covered by perft, differential, property-based, and fuzz tests.
 
+## Running the engine
+
+Build the engine, the binary `beast-uci`, in release mode:
+
+```bash
+cargo build --release --locked --package beast-uci
+```
+
+The binary is `target/release/beast-uci` (`beast-uci.exe` on Windows). It speaks UCI on stdin and
+stdout, so any UCI GUI can play it, Cute Chess, Arena or BanksiaGUI among them: add it in the
+GUI's list of engines as a UCI engine with this file as the command, and no arguments. It has two
+options: `Hash`, the transposition table in megabytes (1 to 1024, default 16), and
+`NodesPerMove`, which searches every move to that many nodes when it is above 0, the
+deterministic mode. With neither the clock nor a limit in `go`, it spends 50 ms on a move, and
+never more than a twentieth of the time it has left
+([ADR 0044](docs/en/decisions/0044-time-policy-and-go-limits.md)).
+
+It can also be driven by hand; the engine answers each line as it arrives:
+
+```text
+uci
+position startpos moves e2e4
+go movetime 1000
+quit
+```
+
+`cargo xtask match` plays the engine against itself under the tournament manager fastchess
+(see the table below). Fastchess builds from source with `make` and a C++17 compiler (GCC 7.3 or Clang 8 and later);
+the binary is `fastchess` in the root of its checkout:
+
+```bash
+git clone --depth 1 --branch v1.8.3-alpha https://github.com/Disservin/fastchess
+make -C fastchess -j
+FASTCHESS=$PWD/fastchess/fastchess cargo xtask match
+```
+
+On Windows fastchess does not build with the MSVC toolchain, since its tablebase code assumes a
+64-bit `long`. Build it inside WSL with the commands above instead, and set `FASTCHESS` to a batch
+file that runs it there in the current directory; fastchess then starts `beast-uci.exe` through
+WSL:
+
+```bat
+@echo off
+wsl --cd "%CD%" -- /home/<user>/fastchess/fastchess %*
+```
+
 ## Development
 
 Requires [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml`, with the
@@ -16,17 +62,20 @@ command.
 | `cargo xtask proptest-random` | runs the tests of the workspace with a new proptest seed and prints it first; `PROPTEST_RNG_SEED=<seed> cargo test --workspace` repeats a failure ([ADR 0026](docs/en/decisions/0026-property-test-seeds-and-found-cases.md), [ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)) |
 | `cargo xtask perft-deep` | runs the depth 6 perft tests of `beast-core` in release mode; they are too slow for the debug build of the ordinary test run, which skips them |
 | `cargo xtask bench` | runs the regression bench of `beast-search` in release: 12 positions searched to depth 6 with the classical evaluation, the tables cleared before each; it prints the nodes, best move and score of each and then `bench: <total> nodes`, the fingerprint of the search, the same on every machine ([ADR 0040](docs/en/decisions/0040-regression-bench-as-an-example.md), [ADR 0042](docs/en/decisions/0042-bench-at-a-fixed-depth.md)) |
+| `cargo xtask match` | builds `beast-uci` in release and has fastchess play it against itself: 20 games at 8 s + 0.08 s a move, the ten openings of `xtask/data/openings.epd` each with both colors, two at a time, without adjudication, the PGN in `target/match/games.pgn`; then replays every game with `shakmaty` and fails on an illegal move, a game that does not end by checkmate, stalemate, insufficient material, the fifty-move rule or threefold repetition, or a result the final position does not give. Needs `FASTCHESS`, the path of a fastchess v1.8.3-alpha executable ([ADR 0047](docs/en/decisions/0047-self-play-match-with-fastchess.md)) |
 | `cargo xtask coverage` | runs the tests of `beast-core` once under `cargo-llvm-cov`, prints the region, function and line coverage of each file and writes an HTML report to `target/llvm-cov/html/`; no threshold yet. Needs `cargo install cargo-llvm-cov --version 0.9.4 --locked` ([ADR 0029](docs/en/decisions/0029-coverage-with-cargo-llvm-cov.md)) |
 | `cargo xtask fuzz-smoke` | lints the fuzz targets in `fuzz/` and runs each one from an empty corpus with a fixed libFuzzer seed and 200 000 runs; needs `cargo-fuzz` and the nightly named in `fuzz/rust-toolchain.toml` ([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)) |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `cargo xtask verify` on every push
 to `main` and on every pull request, and `cargo xtask proptest-random`, `cargo xtask perft-deep`,
-`cargo xtask bench`, `cargo xtask fuzz-smoke` and `cargo xtask coverage` as separate jobs. `verify` always uses the fixed seed, so only the `proptest-random` job can fail
+`cargo xtask bench`, `cargo xtask fuzz-smoke`, `cargo xtask coverage` and `cargo xtask match`
+as separate jobs; the `match` job builds fastchess from its `v1.8.3-alpha` tag first. `verify` always uses the fixed seed, so only the `proptest-random` job can fail
 on a case that no earlier run reached; its log names the seed.
 
 ### Fuzzing
 
-`fuzz/` holds the `cargo-fuzz` targets `from_fen`, `parse_uci_move` and `parse_san`. It is a
+`fuzz/` holds the `cargo-fuzz` targets `from_fen`, `parse_uci_move`, `parse_san` and
+`uci_command`. It is a
 workspace of its own whose `rust-toolchain.toml` names a nightly of a fixed date, because libFuzzer
 needs nightly compiler flags; the rest of the project stays on stable. Install the tool once:
 

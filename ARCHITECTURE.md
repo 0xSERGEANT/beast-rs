@@ -16,6 +16,8 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-core` | — | lib |
 | `beast-eval` | `beast-core` | lib |
 | `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
+| `beast-engine` | `beast-core`, `beast-eval`, `beast-search` | lib |
+| `beast-uci` | `beast-engine` | lib + bin |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -24,13 +26,14 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 `rust-toolchain.toml` names a nightly of a fixed date, which the libFuzzer flags of `cargo-fuzz`
 need, while the workspace stays on stable
 ([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)). It depends only on
-`beast-core` and `libfuzzer-sys`.
+`beast-core`, `beast-uci` and `libfuzzer-sys`.
 
 | File in `fuzz/` | What it checks |
 | --- | --- |
 | `fuzz_targets/from_fen.rs` | `from_fen` never panics, and an accepted position prints a FEN that reads back as the same position |
 | `fuzz_targets/parse_uci_move.rs` | `parse_uci_move` never panics in three fixed positions, and an accepted move is legal and prints as its input |
 | `fuzz_targets/parse_san.rs` | `parse_san` never panics in four fixed positions, and an accepted move is legal |
+| `fuzz_targets/uci_command.rs` | the UCI parser and the FEN repair never panic, a line reads as the same command whatever whitespace separates its words, and a repaired FEN needs no more repair |
 
 `cargo xtask fuzz-smoke` lints the targets with that nightly and runs each one from an empty corpus
 in `target/fuzz-smoke/` with a fixed libFuzzer seed and a fixed number of runs, so every run of one
@@ -340,3 +343,110 @@ cleared before it ([ADR 0040](docs/en/decisions/0040-regression-bench-as-an-exam
 and release, and different after any change to the tree the search visits. `beast-eval` with its
 default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
 reach the library, so `cargo check -p beast-search` still builds it with the trait only.
+
+## Layer 6: engine
+
+`crates/beast-engine` (`beast_engine`) is the composition root: the one crate that names concrete
+implementations. `Engine` plays `Searcher<ClassicalEval, ClassicalPolicy>` with the default
+weights; `beast-style` will replace the policy
+([ADR 0043](docs/en/decisions/0043-engine-of-the-mvp.md)). `EngineConfig` holds the time policy and
+the hash size; its style and book fields arrive with `beast-style` and the book.
+
+| File in `crates/beast-engine/src/` | What it holds |
+| --- | --- |
+| `lib.rs` | the public API |
+| `engine.rs` | `Engine`, `EngineConfig`, `PositionError` and `SearchHandle` |
+| `time.rs` | `TimePolicy`, `GoRequest`, and the limits of a search for a request |
+| `options.rs` | the options `Hash` and `NodesPerMove`, their bounds, and `OptionError` |
+
+`Engine::go` runs the search on a thread of its own and returns a `SearchHandle`; the searcher
+sits behind a mutex that the thread holds for the whole search, so `set_option` and `new_game` wait
+for it, and `stop` sets the flag the search reads. The search itself stays single-threaded.
+`set_position` is atomic: a FEN or a move that fails leaves the engine without a position, and `go`
+then ends at once without a move, as it does at a mated or stalemated root, so the engine never
+answers with a move of a position the GUI does not have. The search tables carry over from one
+search to the next; `new_game` clears them, and so does `Hash`, which makes a new searcher.
+
+A request's own `depth`, `nodes` or `movetime` limit the search exactly; `infinite` and `ponder`
+search until `stop`; otherwise the time policy decides: 50 ms per move by default, never more than
+a twentieth of the side's own remaining time, or a fixed node count when `NodesPerMove` is above 0
+([ADR 0044](docs/en/decisions/0044-time-policy-and-go-limits.md)).
+
+The engine re-exports the few types of the lower crates that the protocol layer reads from a
+search: `Depth`, `Move`, `IterationInfo`, `SearchObserver` and `SearchResult`, so that `beast-uci`
+depends on `beast-engine` alone.
+
+## Layer 7: UCI
+
+`crates/beast-uci` (`beast_uci`) speaks the UCI protocol
+([ADR 0045](docs/en/decisions/0045-uci-parser-and-session.md)); the binary `beast-uci` is the
+engine a GUI starts.
+
+| File in `crates/beast-uci/src/` | What it holds |
+| --- | --- |
+| `lib.rs` | the public API |
+| `parser.rs` | `parse`, from a line to a `Command` with its `GoParams`, and `repair_fen` |
+| `session.rs` | `Session`, which handles one `Event` at a time, and `run`, which feeds it stdin |
+| `main.rs` | the binary: a session of the default engine on stdin and stdout |
+
+`parse` is a pure function, a fuzz target: it skips words before a known command and unknown
+words inside one, and checks neither FENs nor moves. `run` starts a thread that reads the lines of
+the input into a channel; each search sends its reports and its end to the same channel, so the
+session prints in the order things happen and answers `isready` and `stop` while a search runs.
+The commands that change what a search uses, `position`, `setoption` and `ucinewgame`, wait in the
+session until the running search ends and apply right after its `bestmove`: the engine methods
+they call would otherwise block the session on the searcher, and a `stop` could not arrive. A
+`go` during a search is refused with an `info string`, as is every error; `quit` and the end of
+the input stop the search, print its `bestmove` and end the session.
+
+`crates/beast-uci/tests/sessions.rs` replays the recorded sessions in
+`crates/beast-uci/tests/sessions/`
+([ADR 0046](docs/en/decisions/0046-recorded-session-tests.md)): in each file a line `> text` is
+sent to the engine, the lines `< text` after it are what the engine must print before the next
+line is sent, and empty lines and lines starting with `#` are comments. The runner plays each file
+with a new engine in the same process and, after every line, handles the events of a running
+search until its `bestmove`, so every answer has a fixed place. It removes the values of `time`
+and `nps` from the `info` lines of a search before the comparison; everything else, node counts
+included, must match. It refuses a `go` that is not limited by nodes or depth, its own or that of
+`NodesPerMove`. A failure names the first line whose answer differs and prints the whole session
+as the engine played it, in the same format, so a change that is meant to change the search is
+recorded again by copying it.
+
+| Session in `tests/sessions/` | What it covers |
+| --- | --- |
+| `handshake.txt` | `uci`, `isready`, and the lines that print nothing: `debug`, `register`, unknown text |
+| `startpos.txt` | `ucinewgame`, `startpos` with and without moves, `go depth` and `go nodes` |
+| `fen.txt` | a FEN with moves, and the three repaired FEN forms |
+| `errors.txt` | a bad FEN, an illegal move and `0000`, each followed by `bestmove 0000`; a good `position` after them; refused options |
+| `terminal.txt` | a mated and a stalemated root |
+| `nodes_per_move.txt` | `NodesPerMove` for a `go` without limits, a `go` limit that wins over it, and `Hash`, which clears the tables |
+| `new_game.txt` | tables that carry over between searches, and `ucinewgame`, after which the first search repeats |
+
+## Self-play match
+
+`cargo xtask match` checks that the engine plays whole games under a UCI tournament manager
+without breaking a rule ([ADR 0047](docs/en/decisions/0047-self-play-match-with-fastchess.md)).
+It builds `beast-uci` in release and runs the fastchess executable that `FASTCHESS` names, from
+the workspace root and with relative paths, as two engines, `beast-a` and `beast-b`, for ten
+rounds of two games: each opening of `xtask/data/openings.epd` once with each engine as White, at
+8 s + 0.08 s a move, two games at a time, without adjudication or crash recovery. The PGN goes to
+`target/match/games.pgn`, which the command empties first, since fastchess appends to it; the
+state that fastchess saves for a resumed run, `config.json` by default in the directory it runs
+in, goes to `target/match/config.json` instead.
+
+| File in `xtask/` | What it holds |
+| --- | --- |
+| `data/openings.epd` | ten positions after the main lines of well-known openings, one EPD of four fields per line |
+| `src/self_play.rs` | the command, the arguments of fastchess, the check of the openings, and the check of the series |
+| `src/pgn.rs` | the PGN reader and the judge of one game |
+
+Fastchess exits with 0 even when an engine crashes, stalls or plays an illegal move; such a game
+just ends with a loss. So the verdict comes from the PGN, replayed with `shakmaty`, which shares no
+code with the engine: every move must be legal SAN where it is played, and the final position must
+end the game, by checkmate, stalemate, insufficient material, a hundred half-moves without a
+capture or a pawn move, or a third occurrence of a position (an en passant square counts only when
+a capture there is legal), with the result that ending gives in the `Result` tag and after the
+moves. Every opening must appear in two games with a different White, and no game may start from
+anything else. The unit tests of both files cover the openings against the named lines, every
+ending, an illegal move, a game cut off, a wrong result, and a series with a missing color or a
+foreign opening.
