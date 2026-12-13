@@ -437,6 +437,8 @@ in, goes to `target/match/config.json` instead.
 | File in `xtask/` | What it holds |
 | --- | --- |
 | `data/openings.epd` | ten positions after the main lines of well-known openings, one EPD of four fields per line |
+| `data/sprt.epd` | the 1000 balanced positions of the SPRT tests, written by `cargo xtask openings` |
+| `src/openings.rs` | `cargo xtask openings`, its `SplitMix64` generator, and a minimal UCI client of `beast-uci` |
 | `src/self_play.rs` | the command, the arguments of fastchess, the check of the openings, and the check of the series |
 | `src/pgn.rs` | the PGN reader and the judge of one game |
 
@@ -450,3 +452,14 @@ moves. Every opening must appear in two games with a different White, and no gam
 anything else. The unit tests of both files cover the openings against the named lines, every
 ending, an illegal move, a game cut off, a wrong result, and a series with a missing color or a
 foreign opening.
+
+`cargo xtask openings` generates `xtask/data/sprt.epd`
+([ADR 0049](docs/en/decisions/0049-balanced-positions-for-sprt.md)). A `SplitMix64` generator with
+a fixed seed picks 8 legal half-moves from the start position with `shakmaty`; a candidate that ends
+the game or repeats one already drawn is skipped. The candidates go in chunks of 256 to one
+`beast-uci` per logical CPU, each searching after `ucinewgame` to depth 8, and a candidate whose
+score is within ±50 centipawns and not a mate is kept, in the order drawn, until there are 1000.
+Since every score comes from a cleared engine at a fixed depth, the file depends on the engine and
+the seed only, not on the machine or the number of threads. It was generated once with the engine
+before pruning and is not generated again with each heuristic, so every SPRT test starts from the
+same positions; a unit test checks that it holds 1000 distinct legal positions of four fields.
