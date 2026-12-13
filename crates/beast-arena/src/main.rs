@@ -1,6 +1,7 @@
 //! `beast-arena`, the experimental arena of beast-rs (design doc, section 12; ADR 0060): `plan`
 //! reads an experiment and writes its plan and profiles, `run` plays its matches with fastchess,
-//! and `metrics` replays their games and counts the style metrics. Every stage works in `target/arena/<name>/` under the current directory.
+//! `metrics` replays their games and counts the style metrics, and `stats` computes the Elo and
+//! the intervals, draws the charts and writes the report. Every stage works in `target/arena/<name>/` under the current directory.
 
 #![warn(clippy::missing_docs_in_private_items)]
 
@@ -8,7 +9,10 @@ mod experiment;
 mod metrics;
 mod pgn;
 mod plan;
+mod report;
 mod run;
+mod stats;
+mod svg;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -27,7 +31,9 @@ Commands:
   run     play every match of the plan with fastchess (needs FASTCHESS, and STOCKFISH for
           Stockfish opponents)
           --engine <path>  the engine to play, target/release/beast-uci by default
-  metrics replay every game of the plan and write games.csv and metrics.csv";
+  metrics replay every game of the plan and write games.csv and metrics.csv
+  stats   compute the Elo and the metrics with 95% intervals, write stats.csv, the charts
+          and report.html";
 
 fn main() -> ExitCode {
     match arena(&std::env::args().skip(1).collect::<Vec<_>>()) {
@@ -48,6 +54,8 @@ enum Request {
     Run(PathBuf, String),
     /// `metrics <experiment>`.
     Metrics(PathBuf),
+    /// `stats <experiment>`.
+    Stats(PathBuf),
     /// `help`, `-h` or `--help`.
     Help,
 }
@@ -63,6 +71,7 @@ fn parse(args: &[String]) -> Result<Request> {
     let request = match command {
         Some("plan") => Request::Plan(args.next().map_or_else(experiment, |p| Ok(p.into()))?),
         Some("metrics") => Request::Metrics(args.next().map_or_else(experiment, |p| Ok(p.into()))?),
+        Some("stats") => Request::Stats(args.next().map_or_else(experiment, |p| Ok(p.into()))?),
         Some("run") => {
             let file = args.next().map_or_else(experiment, |p| Ok(p.into()))?;
             let engine = match args.next() {
@@ -101,6 +110,10 @@ fn arena(args: &[String]) -> Result<()> {
             let experiment = Experiment::read(&file)?;
             metrics::run(&cwd, &Plan::read(&cwd, &experiment.name)?)
         }
+        Request::Stats(file) => {
+            let experiment = Experiment::read(&file)?;
+            stats::run(&cwd, &Plan::read(&cwd, &experiment.name)?)
+        }
     }
 }
 
@@ -132,6 +145,10 @@ mod tests {
             parse(&args("metrics e2.toml")).ok(),
             Some(Request::Metrics("e2.toml".into()))
         );
+        assert_eq!(
+            parse(&args("stats e3.toml")).ok(),
+            Some(Request::Stats("e3.toml".into()))
+        );
         for help in ["help", "-h", "--help"] {
             assert_eq!(parse(&args(help)).ok(), Some(Request::Help));
         }
@@ -146,6 +163,8 @@ mod tests {
             ("plan", "missing experiment"),
             ("plan e1.toml e2.toml", "unexpected argument `e2.toml`"),
             ("metrics", "missing experiment"),
+            ("stats", "missing experiment"),
+            ("stats e1.toml e2.toml", "unexpected argument `e2.toml`"),
             (
                 "metrics e1.toml --engine x",
                 "unexpected argument `--engine`",

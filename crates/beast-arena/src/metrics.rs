@@ -251,6 +251,74 @@ pub(crate) const fn color_name(color: Color) -> &'static str {
     }
 }
 
+/// The game rows of the `games.csv` text `text`, as [`games_csv`] writes them.
+///
+/// # Errors
+///
+/// When the header is not [`GAMES_HEADER`] or a row does not have its ten fields; the error
+/// names the line.
+pub(crate) fn parse_games_csv(text: &str) -> Result<Vec<GameRow>> {
+    let mut lines = text.lines();
+    ensure!(
+        lines.next() == Some(GAMES_HEADER),
+        "the first line is not `{GAMES_HEADER}`"
+    );
+    lines
+        .enumerate()
+        .map(|(index, line)| parse_game_row(line).with_context(|| format!("line {}", index + 2)))
+        .collect()
+}
+
+/// The game row of the `games.csv` line `line`.
+fn parse_game_row(line: &str) -> Result<GameRow> {
+    let fields: Vec<&str> = line.split(',').collect();
+    let [
+        match_name,
+        configuration,
+        opponent,
+        round,
+        color,
+        score,
+        plies,
+        moves,
+        sacrifices,
+        attackers,
+    ] = fields[..]
+    else {
+        bail!("`{line}` does not have 10 fields");
+    };
+    let number = |field: &str| -> Result<u32> {
+        field
+            .parse()
+            .with_context(|| format!("`{field}` is not a count"))
+    };
+    let color = match color {
+        "white" => Color::White,
+        "black" => Color::Black,
+        other => bail!("`{other}` is not a color"),
+    };
+    let outcome = match score {
+        "1" => Outcome::Win,
+        "0.5" => Outcome::Draw,
+        "0" => Outcome::Loss,
+        other => bail!("`{other}` is not a score"),
+    };
+    Ok(GameRow {
+        match_name: match_name.to_owned(),
+        configuration: configuration.to_owned(),
+        opponent: opponent.to_owned(),
+        round: number(round)?,
+        color,
+        outcome,
+        counts: Counts {
+            plies: number(plies)?,
+            moves: number(moves)?,
+            sacrifices: number(sacrifices)?,
+            attackers: number(attackers)?,
+        },
+    })
+}
+
 /// `games.csv` of `rows`.
 pub(crate) fn games_csv(rows: &[GameRow]) -> String {
     let mut csv = format!("{GAMES_HEADER}\n");
@@ -544,6 +612,8 @@ mod tests {
             games_csv(&rows[1..2]),
             format!("{GAMES_HEADER}\na-vs-b,a,b,1,white,0.5,61,30,2,5\n")
         );
+        let read = parse_games_csv(&games_csv(&rows)).unwrap_or_else(|e| panic!("{e:#}"));
+        assert_eq!(read, rows);
         let Err(error) = summarize(&game_match, &[], 2) else {
             panic!("summarized no games");
         };
@@ -555,6 +625,44 @@ mod tests {
             panic!("summarized no moves");
         };
         assert!(format!("{error:#}").contains("no move of a"), "{error:#}");
+    }
+
+    /// A `games.csv` with a wrong header or a bad field is refused with its line.
+    #[test]
+    fn refused_games_csv() {
+        let row = "a-vs-b,a,b,1,white,0.5,61,30,2,5";
+        assert_eq!(
+            parse_games_csv(&format!("{GAMES_HEADER}\n")).ok(),
+            Some(Vec::new())
+        );
+        for (text, problem) in [
+            (format!("match\n{row}"), "first line"),
+            (format!("{GAMES_HEADER}\n{row}\n{row},7"), "line 3"),
+            (
+                format!("{GAMES_HEADER}\n{}", row.replace("white", "red")),
+                "not a color",
+            ),
+            (
+                format!("{GAMES_HEADER}\n{}", row.replace("0.5", "0.25")),
+                "not a score",
+            ),
+            (
+                format!("{GAMES_HEADER}\n{}", row.replace(",61,", ",-1,")),
+                "not a count",
+            ),
+            (
+                format!("{GAMES_HEADER}\n{}", row.replace(",1,", ",x,")),
+                "not a count",
+            ),
+        ] {
+            let Err(error) = parse_games_csv(&text) else {
+                panic!("accepted:\n{text}");
+            };
+            assert!(
+                format!("{error:#}").contains(problem),
+                "{problem}: {error:#}"
+            );
+        }
     }
 
     /// A PGN measures game by game, a game without a result left out, a bad game named.

@@ -614,7 +614,10 @@ committed.
 | `src/plan.rs` | `beast-arena plan`, the `Plan` with its matches, and the profile files |
 | `src/run.rs` | `beast-arena run`, the arguments of fastchess for a match, and the count of its games |
 | `src/pgn.rs` | the PGN reader: the tags and the SAN moves of every game, without move numbers, comments and annotations |
-| `src/metrics.rs` | `beast-arena metrics`, the replay of a game, its counts, the metrics of a match, and the two CSV files |
+| `src/metrics.rs` | `beast-arena metrics`, the replay of a game, its counts, the metrics of a match, and the two CSV files, which `games.csv` reads back from |
+| `src/stats.rs` | `beast-arena stats`, the pairs and pentanomial counts, the record, the score, the Elo and the intervals, and `stats.csv` |
+| `src/report.rs` | the five charts of a plan, grouped by opponent, and `report.html` with its style, its theme switch and its table |
+| `src/svg.rs` | `Chart`, a horizontal bar chart of grouped rows with whiskers, the variables of the light and the dark theme, and the rules of a chart |
 
 An experiment file names the experiment, its research questions, the games of a match, the
 positions, the seed of fastchess, the games played at once, the time per move and its margin, and
@@ -658,5 +661,44 @@ tests read games as fastchess writes them and refuse malformed ones, count a que
 pawn left to be taken, the pressure on the enemy king only and the side of either color, refuse a
 bad move, a foreign engine and a bad round, and check the metrics of a match and both CSV rows.
 
+`beast-arena stats <experiment.toml>` reads `games.csv` back
+([ADR 0063](docs/en/decisions/0063-pentanomial-statistics-and-charts.md)). The games of a match
+pair by their round: a round of two games with different colors is a pair, a round of one game, as
+at the end of a stopped match, is left out, and any other round stops the stage. The pentanomial
+counts are the pairs by their score for the configuration, 0, 0.5, 1, 1.5 or 2, the `LL`, `LD`,
+`DD` or `WL`, `WD` and `WW` of fastchess. With `N` pairs, the pair scores halved to [0, 1], their
+mean `μ` and their variance `σ²`, the score is `μ ± 1.96 · σ / √N` bounded to [0, 1], and the Elo
+of a score `s` and of each bound is `−400 · log10(1 / s − 1)`, minus or plus infinity at 0 or 1.
+The sacrifice rate and the king pressure are ratios of sums over the moves, so their interval is
+that of a ratio estimator with the games as clusters, `R ± 1.96 · √(Σ(y − R·x)² / (n − 1) / n) / x̄`;
+the decisiveness and the game length are means over the games, `mean ± 1.96 · s / √n`; both use
+every measured game, and with one game their bounds are NaN. `stats.csv` has a row per match: the
+pairs, the rounds left out, the five pentanomial counts, and the score, the Elo and every metric,
+each with its low and high bound, to six decimals, `inf` and `-inf` for an infinite Elo.
+
+The charts `elo.svg`, `sacrifice_rate.svg`, `king_pressure.svg`, `decisiveness.svg` and
+`length.svg` follow [ADR 0064](docs/en/decisions/0064-styled-charts-and-html-report.md). Each has a
+title and a subtitle with the experiment, the interval and the games per match; its rows are
+labeled by configuration, under a heading per opponent when the experiment has several, banded and
+lit under the pointer. A bar runs from the zero baseline with a rounded end, its 95% interval is a
+whisker, and a column at the right gives the value and, muted, its interval; an infinite value runs
+to the edge, and an even Elo prints as 0.0 rather than -0.0. The Elo bars are blue above zero and
+orange below, the metrics blue. Every color is a variable of the light theme, on white, or the dark
+one, on `#191919`, with its own blues, orange and grid; a standalone SVG takes the theme from
+`prefers-color-scheme` and has a native tooltip per bar. `report.html` is one page with no external
+resource: a header with the experiment, its research questions and the facts of its plan, the Elo
+chart under "Strength", the four metric charts under "Style", and a table of every match with the
+games won, drawn and lost, the pentanomial counts, the score, the Elo with a marker of its sign and
+every metric, each value over its interval. The charts are inline and take the colors of the page;
+a switch of Auto, Light and Dark sets `data-theme` on the page and is kept in `localStorage`, a
+tooltip follows the pointer over a bar, and the page prints in the light theme.
+
+The unit tests check the score of four known pentanomial counts and the Elo of known
+scores and bounds, worked out by hand, the bounds held to [0, 1], the pairing and its refusals, a
+known ratio and mean interval and their NaN bounds, a whole `stats.csv` row and its infinite Elo,
+the files of a run from a `games.csv`, the bars, axes, ticks, outlines, groups, bands, coloring
+and themes of a chart, every chart of a plan with one or several opponents, and the header, the
+sections, the table, the themes and the switch of the report, which loads nothing from elsewhere.
+
 `cargo xtask experiment <experiment.toml>` builds `beast-uci` and `beast-arena` in release and runs
-`plan`, `run` and `metrics` on the experiment from the workspace root.
+`plan`, `run`, `metrics` and `stats` on the experiment from the workspace root.

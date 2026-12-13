@@ -7,7 +7,7 @@ use std::process::Command;
 use anyhow::{Context, Result, ensure};
 
 /// The stages of the arena that the command runs, in order.
-const STAGES: [&str; 3] = ["plan", "run", "metrics"];
+const STAGES: [&str; 4] = ["plan", "run", "metrics", "stats"];
 
 /// Builds `beast-uci` and `beast-arena` in release and runs every stage of `STAGES` on the
 /// experiment `file`, relative to the workspace root `root`.
@@ -67,6 +67,7 @@ mod tests {
                 "plan crates/beast-arena/experiments/e1.toml",
                 "run crates/beast-arena/experiments/e1.toml",
                 "metrics crates/beast-arena/experiments/e1.toml",
+                "stats crates/beast-arena/experiments/e1.toml",
             ]
         );
     }
