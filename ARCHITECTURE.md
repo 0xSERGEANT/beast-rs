@@ -243,27 +243,33 @@ reads the position only through the Position API and `SquareSet`.
 | File in `crates/beast-eval/` | What it holds |
 | --- | --- |
 | `src/lib.rs` | the `Evaluator` trait |
-| `src/classical.rs` | `ClassicalEval`: every term for each color, recomputed for every position ([ADR 0008](docs/en/decisions/0008-evaluation-from-scratch.md), [ADR 0011](docs/en/decisions/0011-classical-evaluation-without-nnue.md)), and `evaluate_traced` |
+| `src/classical.rs` | `ClassicalEval`: every term for each color, recomputed for every position ([ADR 0008](docs/en/decisions/0008-evaluation-from-scratch.md), [ADR 0011](docs/en/decisions/0011-classical-evaluation-without-nnue.md)), `evaluate_traced`, and `set_own_side`, the side whose king attack takes the own attack weights ([ADR 0057](docs/en/decisions/0057-own-king-attack-weights.md)) |
 | `src/classical/trace.rs` | `Term` and `EvalTrace`: the contribution of each term for each color, from which the score is computed |
-| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, `MobilityParams`, `PawnParams`, `KingSafetyParams`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
+| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, `MobilityParams`, `PawnParams`, `KingSafetyParams`, `AttackWeights`, `InitiativeParams`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
 | `src/classical/material.rs` | the piece values and the bishop pair |
 | `src/classical/psqt.rs` | the piece-square tables, read mirrored for Black |
 | `src/classical/mobility.rs` | mobility: the attacked squares of knights, bishops, rooks and queens without own pieces and not attacked by enemy pawns |
 | `src/classical/pawns.rs` | isolated, doubled and passed pawns, the last by rank from the pawn's own side |
-| `src/classical/king_safety.rs` | the attack on the enemy king zone of `Position::king_zone`, counted for the attacker, and the pawn shield one and two ranks ahead of the king |
-| `src/classical/symmetry.rs` | test only: property tests on random positions that a position and its mirror get the same score and every term swaps colors |
+| `src/classical/king_safety.rs` | the attack on the enemy king zone of `Position::king_zone`, counted for the attacker with the attack weights or the own attack weights, and the pawn shield one and two ranks ahead of the king |
+| `src/classical/initiative.rs` | the initiative terms: developed knights and bishops, open files at and next to the enemy king, own pawns storming them on ranks 4 to 6, and the number of pieces attacking the enemy king zone ([ADR 0055](docs/en/decisions/0055-initiative-terms.md)) |
+| `src/classical/symmetry.rs` | test only: property tests on random positions that a position and its mirror get the same score and every term swaps colors, under initiative weights other than 0 and with the own side swapped too, and that equal own attack weights keep the evaluation symmetric |
 | `src/classical/relations.rs` | test only: the signs of the weights and of each term, and relations between terms on chosen positions |
-| `params/default.toml` | the default weights: PeSTO's piece values and tables, and weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)) |
+| `params/default.toml` | the default weights: PeSTO's piece values and tables, weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)), own attack weights equal to the attack weights, and initiative weights of 0 |
 
 The terms follow [ADR 0033](docs/en/decisions/0033-definitions-of-the-evaluation-terms.md):
 material, piece-square tables, mobility, isolated, doubled and passed pawns, the attack on the
-king zone, the pawn shield and tempo, each a `TaperedScore` per color and a `Term` of its own in
-the trace. `EvalTrace::score`
+king zone, the pawn shield and tempo, and [ADR 0055](docs/en/decisions/0055-initiative-terms.md):
+development, open lines, pawn storm and attackers, each a `TaperedScore` per color and a `Term`
+of its own in the trace. The initiative weights are 0 by default, so the classical engine does
+not use them; a style profile writes its own. With an own side set, the attack of that side
+takes `KingSafetyParams::own_attack` and the evaluation is no longer symmetric between the
+colors; without one, or with own attack weights equal to the attack weights, it is. `EvalTrace::score`
 takes White minus Black, blends it by `Position::game_phase` and negates it when Black is to move,
 and `evaluate_traced` returns that score with the trace, so the two cannot disagree.
 
 In TOML a weight is `[mg, eg]`, the passed pawn bonus a list of six such pairs for ranks 2 to 7,
-and a piece-square table is two boards, `mg` and `eg`, of eight rows
+the attackers weight a list of five such pairs for 0 to 4 or more attackers, the own attack
+weights a table `[king_safety.own_attack]` of the four piece kinds, and a piece-square table is two boards, `mg` and `eg`, of eight rows
 from rank 8 down to rank 1, as White sees the board. Every structure rejects unknown keys and
 requires every key, and a list of the wrong length is an error rather than cut short.
 `EvalParams::default()` parses `params/default.toml`, which `include_str!` builds into the crate.

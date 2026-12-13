@@ -1,6 +1,8 @@
-//! [`ClassicalEval`], the classical tapered evaluation (ADR 0011): the terms of ADR 0033 for each
-//! color under the weights of an [`EvalParams`], blended by the game phase.
+//! [`ClassicalEval`], the classical tapered evaluation (ADR 0011): the terms of ADR 0033 and the
+//! initiative terms of ADR 0055 for each color under the weights of an [`EvalParams`], blended by
+//! the game phase.
 
+mod initiative;
 mod king_safety;
 mod material;
 mod mobility;
@@ -19,8 +21,8 @@ use beast_core::types::{Color, PieceKind, Score, Square, SquareSet, TaperedScore
 use crate::Evaluator;
 
 pub use params::{
-    EvalParams, KingSafetyParams, MaterialParams, MobilityParams, ParamsError, PawnParams,
-    PsqtParams, SquareTable,
+    AttackWeights, EvalParams, InitiativeParams, KingSafetyParams, MaterialParams, MobilityParams,
+    ParamsError, PawnParams, PsqtParams, SquareTable,
 };
 pub use trace::{EvalTrace, Term};
 
@@ -45,19 +47,49 @@ fn square_set(sq: Square) -> SquareSet {
 pub struct ClassicalEval {
     /// The weights of every term.
     params: EvalParams,
+    /// The side whose attack on the enemy king takes the own attack weights; `None` for the
+    /// symmetric evaluation (ADR 0057).
+    own_side: Option<Color>,
 }
 
 impl ClassicalEval {
-    /// An evaluation with the weights `params`.
+    /// An evaluation with the weights `params`, without an own side.
     #[must_use]
     pub const fn new(params: EvalParams) -> Self {
-        Self { params }
+        Self {
+            params,
+            own_side: None,
+        }
     }
 
     /// The weights of the evaluation.
     #[must_use]
     pub const fn params(&self) -> &EvalParams {
         &self.params
+    }
+
+    /// The side whose attack takes the own attack weights, if any.
+    #[must_use]
+    pub const fn own_side(&self) -> Option<Color> {
+        self.own_side
+    }
+
+    /// Makes the attack of `side` on the enemy king zone take
+    /// [`KingSafetyParams::own_attack`]; the attack of the other side, and every attack with
+    /// `None`, takes the attack weights (ADR 0057).
+    pub const fn set_own_side(&mut self, side: Option<Color>) {
+        self.own_side = side;
+    }
+
+    /// The attack weights of `color`: the own attack weights for the own side, the attack weights
+    /// for any other.
+    fn attack_weights(&self, color: Color) -> AttackWeights {
+        let king_safety = &self.params.king_safety;
+        if self.own_side == Some(color) {
+            king_safety.own_attack
+        } else {
+            king_safety.attack()
+        }
     }
 
     /// The score of `pos` from the side to move, and the contribution of every term to it.
@@ -82,8 +114,12 @@ impl ClassicalEval {
             Term::IsolatedPawns => pawns::isolated(pos, &params.pawns, color),
             Term::DoubledPawns => pawns::doubled(pos, &params.pawns, color),
             Term::PassedPawns => pawns::passed(pos, &params.pawns, color),
-            Term::KingAttack => king_safety::king_attack(pos, &params.king_safety, color),
+            Term::KingAttack => king_safety::king_attack(pos, &self.attack_weights(color), color),
             Term::PawnShield => king_safety::pawn_shield(pos, &params.king_safety, color),
+            Term::Development => initiative::development(pos, &params.initiative, color),
+            Term::OpenLines => initiative::open_lines(pos, &params.initiative, color),
+            Term::PawnStorm => initiative::pawn_storm(pos, &params.initiative, color),
+            Term::Attackers => initiative::attackers(pos, &params.initiative, color),
             Term::Tempo if color == pos.side_to_move() => params.tempo,
             Term::Tempo => TaperedScore::ZERO,
         }
@@ -123,6 +159,30 @@ pub(crate) mod tests {
         Square::from_coords(file, rank)
     }
 
+    /// The default weights with distinct initiative weights other than 0 and own attack weights
+    /// above the attack weights, so that every term counts.
+    pub(crate) fn initiative() -> EvalParams {
+        let defaults = EvalParams::default();
+        EvalParams {
+            initiative: InitiativeParams {
+                development: TaperedScore::new(7, 3),
+                open_lines: TaperedScore::new(11, 2),
+                pawn_storm: TaperedScore::new(5, 1),
+                attackers: [-4, 9, 23, 41, 60].map(|mg| TaperedScore::new(mg, mg / 4)),
+            },
+            king_safety: KingSafetyParams {
+                own_attack: AttackWeights {
+                    knight: TaperedScore::new(16, 1),
+                    bishop: TaperedScore::new(10, 1),
+                    rook: TaperedScore::new(12, 1),
+                    queen: TaperedScore::new(20, 1),
+                },
+                ..defaults.king_safety
+            },
+            ..defaults
+        }
+    }
+
     /// The set of the squares named in `names`.
     pub(crate) fn set(names: &[&str]) -> SquareSet {
         names
@@ -133,7 +193,7 @@ pub(crate) mod tests {
     /// Every term of the trace is the term computed on its own, for each color.
     #[test]
     fn trace_holds_every_term() {
-        let eval = ClassicalEval::default();
+        let eval = ClassicalEval::new(initiative());
         let pos = position("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
         let (_, trace) = eval.evaluate_traced(&pos);
         let params = eval.params();
@@ -159,11 +219,27 @@ pub(crate) mod tests {
                 (Term::PassedPawns, pawns::passed(&pos, &params.pawns, color)),
                 (
                     Term::KingAttack,
-                    king_safety::king_attack(&pos, &params.king_safety, color),
+                    king_safety::king_attack(&pos, &params.king_safety.attack(), color),
                 ),
                 (
                     Term::PawnShield,
                     king_safety::pawn_shield(&pos, &params.king_safety, color),
+                ),
+                (
+                    Term::Development,
+                    initiative::development(&pos, &params.initiative, color),
+                ),
+                (
+                    Term::OpenLines,
+                    initiative::open_lines(&pos, &params.initiative, color),
+                ),
+                (
+                    Term::PawnStorm,
+                    initiative::pawn_storm(&pos, &params.initiative, color),
+                ),
+                (
+                    Term::Attackers,
+                    initiative::attackers(&pos, &params.initiative, color),
                 ),
             ];
             for (term, score) in expected {
@@ -175,6 +251,55 @@ pub(crate) mod tests {
             trace.get(Term::KingAttack, Color::Black),
             TaperedScore::ZERO
         );
+        for term in [Term::Development, Term::Attackers] {
+            for color in [Color::White, Color::Black] {
+                assert_ne!(trace.get(term, color), TaperedScore::ZERO, "{term:?}");
+            }
+        }
+    }
+
+    /// The own side weighs its attack with the own attack weights; the attack of the other side
+    /// and every other term are those of the symmetric evaluation.
+    #[test]
+    fn own_side_weighs_only_its_attack() {
+        let pos = position("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+        let params = initiative();
+        let mut eval = ClassicalEval::new(params.clone());
+        assert_eq!(eval.own_side(), None);
+        let (_, symmetric) = eval.evaluate_traced(&pos);
+        for side in [Color::White, Color::Black] {
+            eval.set_own_side(Some(side));
+            assert_eq!(eval.own_side(), Some(side));
+            let (score, trace) = eval.evaluate_traced(&pos);
+            let own = king_safety::king_attack(&pos, &params.king_safety.own_attack, side);
+            assert_eq!(trace.get(Term::KingAttack, side), own);
+            assert_ne!(own, symmetric.get(Term::KingAttack, side));
+            for (term, color, contribution) in trace.iter() {
+                if (term, color) != (Term::KingAttack, side) {
+                    assert_eq!(
+                        contribution,
+                        symmetric.get(term, color),
+                        "{term:?} {color:?}"
+                    );
+                }
+            }
+            assert_eq!(score, trace.score(pos.side_to_move(), pos.game_phase()));
+        }
+        eval.set_own_side(None);
+        assert_eq!(eval.evaluate_traced(&pos).1, symmetric);
+    }
+
+    /// With the default weights, where the own attack weights are the attack weights, an own
+    /// side changes nothing.
+    #[test]
+    fn equal_own_weights_change_nothing() {
+        let mut eval = ClassicalEval::default();
+        let pos = position("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+        let symmetric = eval.evaluate_traced(&pos);
+        for side in [Color::White, Color::Black] {
+            eval.set_own_side(Some(side));
+            assert_eq!(eval.evaluate_traced(&pos), symmetric, "{side:?}");
+        }
     }
 
     /// The starting position is equal for both sides, so its score is the tempo at full phase,

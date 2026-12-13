@@ -3,17 +3,18 @@
 use beast_core::position::Position;
 use beast_core::types::{Color, PieceKind, SquareSet, TaperedScore};
 
-use super::{KingSafetyParams, PIECE_KINDS, square_set};
+use super::{AttackWeights, KingSafetyParams, PIECE_KINDS, square_set};
 
 /// The attack of `color` on the enemy king: for each of its knights, bishops, rooks and queens,
-/// the squares of the enemy king zone (ADR 0030) that it attacks, times the weight of its kind.
-/// The bonus goes to the attacking side.
-pub(super) fn king_attack(pos: &Position, params: &KingSafetyParams, color: Color) -> TaperedScore {
+/// the squares of the enemy king zone (ADR 0030) that it attacks, times the weight of its kind
+/// in `weights`, the attack weights or the own attack weights (ADR 0057). The bonus goes to the
+/// attacking side.
+pub(super) fn king_attack(pos: &Position, weights: &AttackWeights, color: Color) -> TaperedScore {
     let zone = pos.king_zone(!color);
     PIECE_KINDS
         .into_iter()
         .flat_map(|kind| {
-            let weight = params.per_attack(kind);
+            let weight = weights.per_attack(kind);
             pos.pieces(color, kind)
                 .iter()
                 .map(move |sq| weight * (pos.attacks_from(sq) & zone).len().cast_signed())
@@ -44,7 +45,7 @@ mod tests {
         let pos = position(fen);
         let params = EvalParams::default().king_safety;
         [
-            king_attack(&pos, &params, color),
+            king_attack(&pos, &params.attack(), color),
             pawn_shield(&pos, &params, color),
         ]
     }
