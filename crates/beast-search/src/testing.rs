@@ -52,6 +52,10 @@ pub(crate) struct RecordingPolicy {
     pub(crate) null_move: bool,
     /// The depth of every call of `allow_null_move`, in order.
     pub(crate) null_calls: RefCell<Vec<Depth>>,
+    /// The answer of `allow_futility`.
+    pub(crate) futility: bool,
+    /// The facts and depth of every call of `allow_futility`, in order.
+    pub(crate) futility_calls: RefCell<Vec<(MoveFacts, Depth)>>,
 }
 
 impl RecordingPolicy {
@@ -61,8 +65,8 @@ impl RecordingPolicy {
         Self::with_threshold(draw, 0)
     }
 
-    /// A policy whose draw score is `draw` and whose threshold is `threshold`, which allows null
-    /// moves, with no calls yet.
+    /// A policy whose draw score is `draw` and whose threshold is `threshold`, which allows every
+    /// pruning, with no calls yet.
     pub(crate) const fn with_threshold(draw: Score, threshold: i32) -> Self {
         Self {
             draw,
@@ -71,13 +75,17 @@ impl RecordingPolicy {
             threshold_calls: RefCell::new(Vec::new()),
             null_move: true,
             null_calls: RefCell::new(Vec::new()),
+            futility: true,
+            futility_calls: RefCell::new(Vec::new()),
         }
     }
 
-    /// The classical policy that answers `allow_null_move` with `allowed`, with no calls yet.
-    pub(crate) const fn with_null_move(allowed: bool) -> Self {
+    /// The classical policy that allows null-move pruning when `null_move` is set and futility
+    /// pruning when `futility` is, with no calls yet.
+    pub(crate) const fn pruning(null_move: bool, futility: bool) -> Self {
         let mut policy = Self::new(Score::DRAW);
-        policy.null_move = allowed;
+        policy.null_move = null_move;
+        policy.futility = futility;
         policy
     }
 }
@@ -98,6 +106,11 @@ impl SearchPolicy for RecordingPolicy {
         self.null_calls.borrow_mut().push(depth);
         self.null_move
     }
+
+    fn allow_futility(&self, facts: &MoveFacts, depth: Depth) -> bool {
+        self.futility_calls.borrow_mut().push((*facts, depth));
+        self.futility
+    }
 }
 
 /// A policy behind a reference, so that a test reads what a [`RecordingPolicy`] recorded after
@@ -114,6 +127,10 @@ impl<P: SearchPolicy> SearchPolicy for &P {
     fn allow_null_move(&self, depth: Depth) -> bool {
         (**self).allow_null_move(depth)
     }
+
+    fn allow_futility(&self, facts: &MoveFacts, depth: Depth) -> bool {
+        (**self).allow_futility(facts, depth)
+    }
 }
 
 /// The classical policy with every pruning and reduction refused, so that the search visits the
@@ -124,6 +141,10 @@ pub(crate) struct NoPruning;
 /// The classical defaults, with every pruning refused.
 impl SearchPolicy for NoPruning {
     fn allow_null_move(&self, _depth: Depth) -> bool {
+        false
+    }
+
+    fn allow_futility(&self, _facts: &MoveFacts, _depth: Depth) -> bool {
         false
     }
 }

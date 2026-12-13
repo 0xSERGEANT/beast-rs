@@ -61,6 +61,15 @@ pub trait SearchPolicy {
         let _ = depth;
         true
     }
+
+    /// Whether a quiet move with the facts `facts`, which gives no check, is skipped by futility
+    /// pruning at a node with `depth` plies left whose evaluation plus the margin does not reach
+    /// alpha (ADR 0051, ADR 0053). The default is `true`: every such move is skipped; a style that
+    /// attacks keeps, for example, the moves that hit the king zone.
+    fn allow_futility(&self, facts: &MoveFacts, depth: Depth) -> bool {
+        let _ = (facts, depth);
+        true
+    }
 }
 
 /// The classical engine: every decision of [`SearchPolicy`] at its default.
@@ -143,6 +152,18 @@ mod tests {
     fn classical_allows_null_moves() {
         for depth in [3, 8, 40] {
             assert!(ClassicalPolicy.allow_null_move(Depth::new(depth)));
+        }
+    }
+
+    /// The classical engine skips every futile quiet move.
+    #[test]
+    fn classical_allows_futility() {
+        let facts = MoveFacts {
+            hits_king_zone: true,
+            ..MoveFacts::default()
+        };
+        for depth in [1, 2, 3] {
+            assert!(ClassicalPolicy.allow_futility(&facts, Depth::new(depth)));
         }
     }
 

@@ -287,7 +287,7 @@ names `ClassicalEval`. The search reads the position only through the Position A
 | `lib.rs` | the public API |
 | `policy.rs` | `SearchPolicy`, `MoveFacts` and `ClassicalPolicy` |
 | `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
-| `pvs.rs` | principal variation search, the limits of one search, draws by the rules, mate scores and null-move pruning |
+| `pvs.rs` | principal variation search, the limits of one search, draws by the rules, mate scores, null-move and futility pruning |
 | `qsearch.rs` | the quiescence search |
 | `tt.rs` | the transposition table |
 | `ordering.rs` | `MovePicker`, the order of the moves of a node |
@@ -305,8 +305,10 @@ check, keeps its material by SEE, and attacks the opponent's king zone, the last
 `Position::attacks_after`
 ([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)); the policy never
 sees the position. `qsearch_see_threshold` decides the SEE pruning of the quiescence search, and
-`allow_null_move`, given the depth left since a null move plays no move, decides null-move pruning
-([ADR 0051](docs/en/decisions/0051-policy-hooks-for-pruning.md)). A test policy that refuses every
+`allow_null_move`, given the depth left since a null move plays no move, decides null-move pruning,
+and `allow_futility`, given the facts of a quiet move and the depth left, decides futility pruning
+([ADR 0051](docs/en/decisions/0051-policy-hooks-for-pruning.md)); the facts of a quiet move are
+computed only when futility pruning considers it. A test policy that refuses every
 pruning visits the nodes that the search visited before pruning, counted then, so each heuristic
 is shown to stay out of the way when the policy says no.
 
@@ -335,6 +337,15 @@ least beta ends the node, with beta in place of a mate score since a pass proves
 nothing is stored in the table; a lower score lets the node search its moves as before. Pawn
 endings never pass, which keeps their zugzwangs; a zugzwang with pieces on the board can still
 mislead the search.
+
+Futility pruning ([ADR 0053](docs/en/decisions/0053-futility-pruning.md)) decides once per node,
+before its moves: a node outside the principal variation, not in check, with 1, 2 or 3 plies left,
+is futile when its static evaluation plus 150, 300 or 450 centipawns is at most alpha. The static
+evaluation is computed at most once per node, for whichever pruning needs it first. A futile node
+skips every quiet move after the first move it searches, unless the move gives check or
+`allow_futility` refuses; captures and queen promotions, the moves of the capture stage, are never
+skipped. A skipped move is not searched: it neither counts as the first move nor loses history when
+a later move fails high, and the node returns the best score of the moves it searched.
 
 `Searcher::new` takes the size of the transposition table in megabytes: the largest power of two of
 12-byte entries that fits, found by the low bits of the key and checked by its high 32 bits

@@ -4,8 +4,8 @@
 > go depth 4
 < info depth 1 score cp 69 nodes 33 nps time pv b1c3
 < info depth 2 score cp 47 nodes 203 nps time pv d2d4 g8f6
-< info depth 3 score cp 68 nodes 1666 nps time pv b1c3 g8f6 f1c4
-< info depth 4 score cp 42 nodes 4641 nps time pv b1c3 b8c6 c3d5 c6d4
+< info depth 3 score cp 68 nodes 1641 nps time pv b1c3 g8f6 f1c4
+< info depth 4 score cp 42 nodes 4566 nps time pv b1c3 b8c6 c3d5 c6d4
 < bestmove b1c3 ponder b8c6
 > go depth 4
 < info depth 1 score cp 69 nodes 33 nps time pv b1c3
@@ -17,6 +17,6 @@
 > go depth 4
 < info depth 1 score cp 69 nodes 33 nps time pv b1c3
 < info depth 2 score cp 47 nodes 203 nps time pv d2d4 g8f6
-< info depth 3 score cp 68 nodes 1666 nps time pv b1c3 g8f6 f1c4
-< info depth 4 score cp 42 nodes 4641 nps time pv b1c3 b8c6 c3d5 c6d4
+< info depth 3 score cp 68 nodes 1641 nps time pv b1c3 g8f6 f1c4
+< info depth 4 score cp 42 nodes 4566 nps time pv b1c3 b8c6 c3d5 c6d4
 < bestmove b1c3 ponder b8c6
