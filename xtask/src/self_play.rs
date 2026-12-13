@@ -29,20 +29,13 @@ const OPENING_COUNT: usize = 10;
 const MATCH_DIR: &str = "target/match";
 
 /// The time control of every game: 8 seconds and 0.08 seconds a move.
-const TIME_CONTROL: &str = "8+0.08";
+pub(crate) const TIME_CONTROL: &str = "8+0.08";
 
 /// The number of games played at the same time.
 const CONCURRENCY: &str = "2";
 
 pub fn run(root: &Path) -> Result<()> {
-    let fastchess = std::env::var_os(FASTCHESS).with_context(|| {
-        format!(
-            "{FASTCHESS} is not set; build fastchess {FASTCHESS_TAG} and set {FASTCHESS} to its \
-             executable, for example:\n  git clone --depth 1 --branch {FASTCHESS_TAG} \
-             https://github.com/Disservin/fastchess\n  make -C fastchess -j\n  \
-             export {FASTCHESS}=$PWD/fastchess/fastchess"
-        )
-    })?;
+    let fastchess = fastchess()?;
     let openings = read_openings(&root.join(OPENINGS), OPENING_COUNT)?;
     let engine = build_engine(root)?;
     let dir = root.join(MATCH_DIR);
@@ -110,6 +103,18 @@ fn fastchess_args(engine: &str, pgn: &str) -> Vec<String> {
     ]
     .map(str::to_owned)
     .to_vec()
+}
+
+/// The fastchess executable that `FASTCHESS` names.
+pub(crate) fn fastchess() -> Result<std::ffi::OsString> {
+    std::env::var_os(FASTCHESS).with_context(|| {
+        format!(
+            "{FASTCHESS} is not set; build fastchess {FASTCHESS_TAG} and set {FASTCHESS} to its \
+             executable, for example:\n  git clone --depth 1 --branch {FASTCHESS_TAG} \
+             https://github.com/Disservin/fastchess\n  make -C fastchess -j\n  \
+             export {FASTCHESS}=$PWD/fastchess/fastchess"
+        )
+    })
 }
 
 /// Builds `beast-uci` in release and returns the path of the executable, relative to the workspace

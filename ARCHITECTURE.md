@@ -340,7 +340,11 @@ positions, each searched to depth 6 with `ClassicalEval` and `ClassicalPolicy` a
 cleared before it ([ADR 0040](docs/en/decisions/0040-regression-bench-as-an-example.md),
 [ADR 0042](docs/en/decisions/0042-bench-at-a-fixed-depth.md)). Its last line,
 `bench: <total> nodes`, is the fingerprint of the search: the same on every machine and in debug
-and release, and different after any change to the tree the search visits. `beast-eval` with its
+and release, and different after any change to the tree the search visits. `crates/beast-search/bench.txt` holds the
+expected total, and `cargo xtask bench` fails, naming both numbers, when the bench prints another
+([ADR 0050](docs/en/decisions/0050-bench-fingerprint-in-a-file.md)): a refactoring must leave it
+alone, and a change meant to alter play writes the new total to the file and `Bench: <total>` in
+its commit message. `beast-eval` with its
 default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
 reach the library, so `cargo check -p beast-search` still builds it with the trait only.
 
@@ -441,6 +445,7 @@ in, goes to `target/match/config.json` instead.
 | `src/openings.rs` | `cargo xtask openings`, its `SplitMix64` generator, and a minimal UCI client of `beast-uci` |
 | `src/self_play.rs` | the command, the arguments of fastchess, the check of the openings, and the check of the series |
 | `src/pgn.rs` | the PGN reader and the judge of one game |
+| `src/sprt.rs` | `cargo xtask sprt`, the build of the base version, the arguments of fastchess, and the reading of its results |
 
 Fastchess exits with 0 even when an engine crashes, stalls or plays an illegal move; such a game
 just ends with a loss. So the verdict comes from the PGN, replayed with `shakmaty`, which shares no
@@ -463,3 +468,20 @@ Since every score comes from a cleared engine at a fixed depth, the file depends
 the seed only, not on the machine or the number of threads. It was generated once with the engine
 before pruning and is not generated again with each heuristic, so every SPRT test starts from the
 same positions; a unit test checks that it holds 1000 distinct legal positions of four fields.
+
+`cargo xtask sprt <base-ref>` tests the working copy against an earlier version
+([ADR 0048](docs/en/decisions/0048-sprt-against-the-previous-version.md)). It checks out
+`<base-ref>` with `git worktree` in `target/sprt/worktree`, builds its `beast-uci` there into
+`target/sprt/base-target`, removes the worktree, and refuses a revision without `beast-uci`; the
+working copy is built as usual. Both executables are copied into `target/sprt/` as `base` and
+`new`, and fastchess plays `new` first against `base` at the time control of `cargo xtask match`,
+from the positions of `xtask/data/sprt.epd` in order with both colors, without adjudication, with
+`-sprt elo0=0 elo1=5 alpha=0.05 beta=0.05 model=logistic` and at most 20 000 games, by default as
+many at a time as half the logical CPUs (`--concurrency N` changes that). The output of fastchess
+is shown as it comes; when it ends, the last block of results and the decision are written to
+`target/sprt/<base>-<new>.txt`, named by the two commits, `-dirty` marking uncommitted changes,
+next to the PGN of the same name, every game is judged like those of `cargo xtask match`, and the
+command prints the line for the commit message: the hypotheses, the decision, the LLR with its
+bounds, the Elo difference with its interval, and the games with wins, losses and draws of the new
+version. It exits with 0 only when H1 is accepted. Its unit tests read a decided and an undecided
+output, check the arguments of fastchess, and the command line.
