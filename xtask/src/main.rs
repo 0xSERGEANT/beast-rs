@@ -6,10 +6,12 @@ mod bench;
 mod coverage;
 mod docs;
 mod fuzz_smoke;
+mod openings;
 mod perft_deep;
 mod pgn;
 mod proptest_random;
 mod self_play;
+mod sprt;
 mod verify;
 
 use std::path::{Path, PathBuf};
@@ -22,14 +24,17 @@ Usage: cargo xtask <command>
 
 Commands:
   arch        check workspace crates, their dependencies and types against ARCHITECTURE.md
-  bench       run the regression bench of beast-search in release and print its node total
+  bench       run the regression bench of beast-search in release and check its node total
   coverage    print the line and region coverage of beast-core and write an HTML report
   docs        check that docs/ua and docs/en mirror each other and links resolve
   fuzz-smoke  lint the fuzz targets and run each one briefly with a fixed seed (nightly)
   match       play the self-play series with fastchess and judge every game (needs FASTCHESS)
+  openings    generate the balanced positions of the SPRT tests in xtask/data/sprt.epd
   perft-deep  run the depth 6 perft tests of beast-core in release mode
   proptest-random
               run the tests of beast-core with a new proptest seed, printed first
+  sprt <base-ref> [--concurrency N]
+              test the working copy against <base-ref> by SPRT with fastchess (needs FASTCHESS)
   verify      run every check: fmt, clippy, test, release test, rustdoc, arch, docs";
 
 fn main() -> ExitCode {
@@ -43,18 +48,23 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<()> {
-    let mut args = std::env::args().skip(1);
-    let command = args.next();
-    if let Some(extra) = args.next() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = args.first().map(String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+    if command == Some("sprt") {
+        return sprt::run(&workspace_root()?, rest);
+    }
+    if let Some(extra) = rest.first() {
         bail!("unexpected argument `{extra}`\n\n{USAGE}");
     }
-    match command.as_deref() {
+    match command {
         Some("arch") => arch::run(&workspace_root()?),
         Some("bench") => bench::run(&workspace_root()?),
         Some("coverage") => coverage::run(&workspace_root()?),
         Some("docs") => docs::run(&workspace_root()?),
         Some("fuzz-smoke") => fuzz_smoke::run(&workspace_root()?),
         Some("match") => self_play::run(&workspace_root()?),
+        Some("openings") => openings::run(&workspace_root()?),
         Some("perft-deep") => perft_deep::run(&workspace_root()?),
         Some("proptest-random") => proptest_random::run(&workspace_root()?),
         Some("verify") => verify::run(&workspace_root()?),

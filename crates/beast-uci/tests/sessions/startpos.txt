@@ -10,5 +10,5 @@
 > go nodes 2000
 < info depth 1 score cp -2 nodes 43 nps time pv b8c6
 < info depth 2 score cp -33 nodes 304 nps time pv d7d5 d2d4
-< info depth 3 score cp -10 nodes 1948 nps time pv g8f6 d2d4 d7d5
+< info depth 3 score cp -10 nodes 1555 nps time pv g8f6 d2d4 d7d5
 < bestmove g8f6 ponder d2d4

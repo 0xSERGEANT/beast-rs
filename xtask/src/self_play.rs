@@ -29,32 +29,21 @@ const OPENING_COUNT: usize = 10;
 const MATCH_DIR: &str = "target/match";
 
 /// The time control of every game: 8 seconds and 0.08 seconds a move.
-const TIME_CONTROL: &str = "8+0.08";
+pub(crate) const TIME_CONTROL: &str = "8+0.08";
 
 /// The number of games played at the same time.
 const CONCURRENCY: &str = "2";
 
 pub fn run(root: &Path) -> Result<()> {
-    let fastchess = std::env::var_os(FASTCHESS).with_context(|| {
-        format!(
-            "{FASTCHESS} is not set; build fastchess {FASTCHESS_TAG} and set {FASTCHESS} to its \
-             executable, for example:\n  git clone --depth 1 --branch {FASTCHESS_TAG} \
-             https://github.com/Disservin/fastchess\n  make -C fastchess -j\n  \
-             export {FASTCHESS}=$PWD/fastchess/fastchess"
-        )
-    })?;
-    let openings = read_openings(&root.join(OPENINGS))?;
-    crate::verify::cargo(
-        root,
-        &["build", "--package", "beast-uci", "--release", "--locked"],
-    )?;
+    let fastchess = fastchess()?;
+    let openings = read_openings(&root.join(OPENINGS), OPENING_COUNT)?;
+    let engine = build_engine(root)?;
     let dir = root.join(MATCH_DIR);
     if dir.exists() {
         std::fs::remove_dir_all(&dir)
             .with_context(|| format!("failed to empty {}", dir.display()))?;
     }
     std::fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
-    let engine = format!("target/release/beast-uci{}", std::env::consts::EXE_SUFFIX);
     let pgn_path = format!("{MATCH_DIR}/games.pgn");
     let args = fastchess_args(&engine, &pgn_path);
     println!(
@@ -116,16 +105,42 @@ fn fastchess_args(engine: &str, pgn: &str) -> Vec<String> {
     .to_vec()
 }
 
-/// The openings of the EPD file at `path`: [`OPENING_COUNT`] distinct legal positions with legal
-/// moves, each as its EPD.
-fn read_openings(path: &Path) -> Result<Vec<String>> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("failed to read {}", path.display()))?;
-    parse_openings(&text).with_context(|| format!("{}", path.display()))
+/// The fastchess executable that `FASTCHESS` names.
+pub(crate) fn fastchess() -> Result<std::ffi::OsString> {
+    std::env::var_os(FASTCHESS).with_context(|| {
+        format!(
+            "{FASTCHESS} is not set; build fastchess {FASTCHESS_TAG} and set {FASTCHESS} to its \
+             executable, for example:\n  git clone --depth 1 --branch {FASTCHESS_TAG} \
+             https://github.com/Disservin/fastchess\n  make -C fastchess -j\n  \
+             export {FASTCHESS}=$PWD/fastchess/fastchess"
+        )
+    })
 }
 
-/// The openings of the EPD `text`.
-fn parse_openings(text: &str) -> Result<Vec<String>> {
+/// Builds `beast-uci` in release and returns the path of the executable, relative to the workspace
+/// root.
+pub(crate) fn build_engine(root: &Path) -> Result<String> {
+    crate::verify::cargo(
+        root,
+        &["build", "--package", "beast-uci", "--release", "--locked"],
+    )?;
+    Ok(format!(
+        "target/release/beast-uci{}",
+        std::env::consts::EXE_SUFFIX
+    ))
+}
+
+/// The positions of the EPD file at `path`: `count` distinct legal positions with legal moves, each
+/// as its EPD.
+pub(crate) fn read_openings(path: &Path, count: usize) -> Result<Vec<String>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("failed to read {}", path.display()))?;
+    parse_openings(&text, count).with_context(|| format!("{}", path.display()))
+}
+
+/// The positions of the EPD `text`, which must be `count` distinct legal positions with legal
+/// moves, each in the form [`pgn::key`] gives it.
+pub(crate) fn parse_openings(text: &str, count: usize) -> Result<Vec<String>> {
     let mut openings = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let epd = line.trim();
@@ -152,8 +167,8 @@ fn parse_openings(text: &str) -> Result<Vec<String>> {
         openings.push(epd.to_owned());
     }
     ensure!(
-        openings.len() == OPENING_COUNT,
-        "{} openings instead of {OPENING_COUNT}",
+        openings.len() == count,
+        "{} positions instead of {count}",
         openings.len()
     );
     Ok(openings)
@@ -232,7 +247,7 @@ mod tests {
                 "c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5",
             ),
         ];
-        let openings = parse_openings(FILE).unwrap_or_else(|e| panic!("{e:#}"));
+        let openings = parse_openings(FILE, OPENING_COUNT).unwrap_or_else(|e| panic!("{e:#}"));
         assert_eq!(openings.len(), lines.len());
         for ((name, line), epd) in lines.iter().zip(&openings) {
             let game = Game {
@@ -265,7 +280,7 @@ mod tests {
             format!("{FILE}{first}\n"),
         ];
         for text in cases {
-            assert!(parse_openings(&text).is_err(), "{text}");
+            assert!(parse_openings(&text, OPENING_COUNT).is_err(), "{text}");
         }
     }
 

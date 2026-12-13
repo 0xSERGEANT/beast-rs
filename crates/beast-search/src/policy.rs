@@ -2,7 +2,7 @@
 //! [`MoveFacts`] it decides on, and [`ClassicalPolicy`], the classical engine.
 
 use beast_core::position::Position;
-use beast_core::types::{Color, Move, Score, SquareSet};
+use beast_core::types::{Color, Depth, Move, Score, SquareSet};
 
 /// What the search knows about a move before it makes it, so that a policy decides without
 /// looking at the position.
@@ -53,6 +53,31 @@ pub trait SearchPolicy {
     fn draw_score(&self, us: Color) -> Score {
         let _ = us;
         Score::DRAW
+    }
+
+    /// Whether a node with `depth` plies left, where the rules of null-move pruning would try a
+    /// null move, tries it (ADR 0051, ADR 0052). The default is `true`: every such node does.
+    fn allow_null_move(&self, depth: Depth) -> bool {
+        let _ = depth;
+        true
+    }
+
+    /// Whether a quiet move with the facts `facts`, which gives no check, is skipped by futility
+    /// pruning at a node with `depth` plies left whose evaluation plus the margin does not reach
+    /// alpha (ADR 0051, ADR 0053). The default is `true`: every such move is skipped; a style that
+    /// attacks keeps, for example, the moves that hit the king zone.
+    fn allow_futility(&self, facts: &MoveFacts, depth: Depth) -> bool {
+        let _ = (facts, depth);
+        true
+    }
+
+    /// The plies added to the late move reduction of a quiet move with the facts `facts`, which
+    /// gives no check, at a node with `depth` plies left (ADR 0051, ADR 0054); a negative value
+    /// reduces less, and the search bounds the sum to [0, depth − 2]. The default is 0: the
+    /// reduction of the formula.
+    fn lmr_adjustment(&self, facts: &MoveFacts, depth: Depth) -> i32 {
+        let _ = (facts, depth);
+        0
     }
 }
 
@@ -129,6 +154,38 @@ mod tests {
             ClassicalPolicy.qsearch_see_threshold(&MoveFacts::default()),
             0
         );
+    }
+
+    /// The classical engine tries a null move wherever the rules allow one.
+    #[test]
+    fn classical_allows_null_moves() {
+        for depth in [3, 8, 40] {
+            assert!(ClassicalPolicy.allow_null_move(Depth::new(depth)));
+        }
+    }
+
+    /// The classical engine skips every futile quiet move.
+    #[test]
+    fn classical_allows_futility() {
+        let facts = MoveFacts {
+            hits_king_zone: true,
+            ..MoveFacts::default()
+        };
+        for depth in [1, 2, 3] {
+            assert!(ClassicalPolicy.allow_futility(&facts, Depth::new(depth)));
+        }
+    }
+
+    /// The classical engine reduces by the formula alone.
+    #[test]
+    fn classical_lmr_adjustment_is_zero() {
+        let facts = MoveFacts {
+            hits_king_zone: true,
+            ..MoveFacts::default()
+        };
+        for depth in [3, 6, 20] {
+            assert_eq!(ClassicalPolicy.lmr_adjustment(&facts, Depth::new(depth)), 0);
+        }
     }
 
     /// The classical engine scores a draw as zero for both sides.

@@ -115,6 +115,12 @@ impl MovePicker {
         }
     }
 
+    /// Whether the move that [`MovePicker::next`] last yielded came from the quiet stage, after the
+    /// transposition table move, the good captures and the killer moves (ADR 0054).
+    pub(crate) fn in_quiet_stage(&self) -> bool {
+        self.stage == Stage::Quiets
+    }
+
     /// Whether the killer `mv` at `index` is yielded: a legal quiet move that is neither the
     /// transposition table move nor, for the second, the first killer.
     fn is_new_killer(&self, pos: &Position, mv: Move, index: usize) -> bool {

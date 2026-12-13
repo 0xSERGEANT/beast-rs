@@ -80,6 +80,24 @@ pub(crate) fn cargo(root: &Path, args: &[&str]) -> Result<()> {
     run_cargo(root, args, None)
 }
 
+/// Runs `cargo` with `args` in `root` and returns what it printed on stdout; stderr goes to the
+/// terminal as usual.
+pub(crate) fn cargo_stdout(root: &Path, args: &[&str]) -> Result<String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
+    let shown = format!("cargo {}", args.join(" "));
+    println!("==> {shown}");
+    let output = Command::new(cargo)
+        .args(args)
+        .current_dir(root)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .with_context(|| format!("failed to start `{shown}`"))?;
+    if !output.status.success() {
+        bail!("`{shown}` failed ({})", output.status);
+    }
+    String::from_utf8(output.stdout).with_context(|| format!("`{shown}` printed invalid UTF-8"))
+}
+
 /// Runs `cargo` with `args` in `root` and one extra environment variable.
 pub(crate) fn cargo_with_env(root: &Path, args: &[&str], env: (&str, &str)) -> Result<()> {
     run_cargo(root, args, Some(env))

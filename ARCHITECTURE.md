@@ -287,13 +287,13 @@ names `ClassicalEval`. The search reads the position only through the Position A
 | `lib.rs` | the public API |
 | `policy.rs` | `SearchPolicy`, `MoveFacts` and `ClassicalPolicy` |
 | `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
-| `pvs.rs` | principal variation search, the limits of one search, draws by the rules and mate scores |
+| `pvs.rs` | principal variation search, the limits of one search, draws by the rules, mate scores, null-move and futility pruning, and late move reductions |
 | `qsearch.rs` | the quiescence search |
 | `tt.rs` | the transposition table |
-| `ordering.rs` | `MovePicker`, the order of the moves of a node |
+| `ordering.rs` | `MovePicker`, the order of the moves of a node, and whether a move came from its quiet stage |
 | `tables.rs` | the killer moves, the history, and every table of a searcher together |
-| `tactics.rs` | test only: mates in one to three moves and tactics, against an exhaustive search for mates that uses only the move generator |
-| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns a configured threshold, and an observer that keeps every report |
+| `tactics.rs` | test only: mates in one to three moves and tactics, against an exhaustive search for mates that uses only the move generator; a mate is found at its own depth without pruning, and at most two plies deeper with the classical policy, whose reductions search some mating lines shallower |
+| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns configured answers, `NoPruning`, the classical policy with every pruning refused, and an observer that keeps every report |
 
 `SearchPolicy` is the extension point through which a style changes the search: every method has
 the default of the classical engine, so `ClassicalPolicy` holds no code, and a style overrides
@@ -304,7 +304,15 @@ passes `MoveFacts`, which it computes before making the move: whether the move c
 check, keeps its material by SEE, and attacks the opponent's king zone, the last by
 `Position::attacks_after`
 ([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)); the policy never
-sees the position. `qsearch_see_threshold` is the only pruning decision so far.
+sees the position. `qsearch_see_threshold` decides the SEE pruning of the quiescence search, and
+`allow_null_move`, given the depth left since a null move plays no move, decides null-move pruning,
+`allow_futility`, given the facts of a quiet move and the depth left, decides futility pruning,
+and `lmr_adjustment`, given the same, adds plies to a late move reduction or, when negative, takes
+them away ([ADR 0051](docs/en/decisions/0051-policy-hooks-for-pruning.md)); the facts of a quiet
+move are computed at most once, and only when one of these considers it. The test policy cancels
+every reduction with the lowest adjustment. A test policy that refuses every
+pruning visits the nodes that the search visited before pruning, counted then, so each heuristic
+is shown to stay out of the way when the policy says no.
 
 `Searcher::search` deepens one ply at a time and reports every completed iteration to its
 `SearchObserver`; the result is that of the last completed iteration
@@ -320,6 +328,38 @@ stands. At depth zero the quiescence search takes over: out of check it stands p
 evaluation and tries the captures by MVV-LVA, skipping those that SEE puts below the threshold of
 the policy; in check it tries every evasion, and a position without one is mate. It uses neither
 the transposition table nor draw detection, and its nodes count like the others.
+
+Null-move pruning ([ADR 0052](docs/en/decisions/0052-null-move-pruning.md)) comes after the table
+probe. A node outside the principal variation, not in check, not reached by a null move, with at
+least 3 plies left and a knight, bishop, rook or queen of the side to move, whose beta is no mate
+score and whose static evaluation is at least beta, asks `allow_null_move`; if allowed, it passes with `make_null`, counted as a
+node, and searches the position with the null window just below beta to the depth left less
+1 + R, R = 3 + depth / 4, which reaches the quiescence search at depth zero or below. A score of at
+least beta ends the node, with beta in place of a mate score since a pass proves no mate, and
+nothing is stored in the table; a lower score lets the node search its moves as before. Pawn
+endings never pass, which keeps their zugzwangs; a zugzwang with pieces on the board can still
+mislead the search.
+
+Futility pruning ([ADR 0053](docs/en/decisions/0053-futility-pruning.md)) decides once per node,
+before its moves: a node outside the principal variation, not in check, with 1, 2 or 3 plies left,
+is futile when its static evaluation plus 150, 300 or 450 centipawns is at most alpha. The static
+evaluation is computed at most once per node, for whichever pruning needs it first. A futile node
+skips every quiet move after the first move it searches, unless the move gives check or
+`allow_futility` refuses; captures and queen promotions, the moves of the capture stage, are never
+skipped. A skipped move is not searched: it neither counts as the first move nor loses history when
+a later move fails high, and the node returns the best score of the moves it searched.
+
+Late move reductions ([ADR 0054](docs/en/decisions/0054-late-move-reductions.md)) apply at a node
+with at least 3 plies left that is not in check, to a move after the first that comes from the
+quiet stage of `MovePicker`, after the table move, the good captures and the killers, and gives no
+check. The i-th move searched, counted from 1 without the skipped ones, is reduced by
+⌊0.75 + ln d · ln i / 2.25⌋ plies at depth d, one less in the principal variation, plus
+`lmr_adjustment`, bounded to [0, d − 2]; the formula is computed in `f64` and never comes within
+10⁻⁶ of a whole number for a depth and an index up to 255, so the bench is the same on every
+machine. A move with a reduction above zero is searched first with the null window above alpha to
+that many plies less; if it scores above alpha, it is searched as before, with the null window at
+full depth and then the full window when that lands inside it. A reduction of zero is the search
+without the heuristic.
 
 `Searcher::new` takes the size of the transposition table in megabytes: the largest power of two of
 12-byte entries that fits, found by the low bits of the key and checked by its high 32 bits
@@ -340,7 +380,11 @@ positions, each searched to depth 6 with `ClassicalEval` and `ClassicalPolicy` a
 cleared before it ([ADR 0040](docs/en/decisions/0040-regression-bench-as-an-example.md),
 [ADR 0042](docs/en/decisions/0042-bench-at-a-fixed-depth.md)). Its last line,
 `bench: <total> nodes`, is the fingerprint of the search: the same on every machine and in debug
-and release, and different after any change to the tree the search visits. `beast-eval` with its
+and release, and different after any change to the tree the search visits. `crates/beast-search/bench.txt` holds the
+expected total, and `cargo xtask bench` fails, naming both numbers, when the bench prints another
+([ADR 0050](docs/en/decisions/0050-bench-fingerprint-in-a-file.md)): a refactoring must leave it
+alone, and a change meant to alter play writes the new total to the file and `Bench: <total>` in
+its commit message. `beast-eval` with its
 default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
 reach the library, so `cargo check -p beast-search` still builds it with the trait only.
 
@@ -437,8 +481,11 @@ in, goes to `target/match/config.json` instead.
 | File in `xtask/` | What it holds |
 | --- | --- |
 | `data/openings.epd` | ten positions after the main lines of well-known openings, one EPD of four fields per line |
+| `data/sprt.epd` | the 1000 balanced positions of the SPRT tests, written by `cargo xtask openings` |
+| `src/openings.rs` | `cargo xtask openings`, its `SplitMix64` generator, and a minimal UCI client of `beast-uci` |
 | `src/self_play.rs` | the command, the arguments of fastchess, the check of the openings, and the check of the series |
 | `src/pgn.rs` | the PGN reader and the judge of one game |
+| `src/sprt.rs` | `cargo xtask sprt`, the build of the base version, the arguments of fastchess, and the reading of its results |
 
 Fastchess exits with 0 even when an engine crashes, stalls or plays an illegal move; such a game
 just ends with a loss. So the verdict comes from the PGN, replayed with `shakmaty`, which shares no
@@ -450,3 +497,31 @@ moves. Every opening must appear in two games with a different White, and no gam
 anything else. The unit tests of both files cover the openings against the named lines, every
 ending, an illegal move, a game cut off, a wrong result, and a series with a missing color or a
 foreign opening.
+
+`cargo xtask openings` generates `xtask/data/sprt.epd`
+([ADR 0049](docs/en/decisions/0049-balanced-positions-for-sprt.md)). A `SplitMix64` generator with
+a fixed seed picks 8 legal half-moves from the start position with `shakmaty`; a candidate that ends
+the game or repeats one already drawn is skipped. The candidates go in chunks of 256 to one
+`beast-uci` per logical CPU, each searching after `ucinewgame` to depth 8, and a candidate whose
+score is within ±50 centipawns and not a mate is kept, in the order drawn, until there are 1000.
+Since every score comes from a cleared engine at a fixed depth, the file depends on the engine and
+the seed only, not on the machine or the number of threads. It was generated once with the engine
+before pruning and is not generated again with each heuristic, so every SPRT test starts from the
+same positions; a unit test checks that it holds 1000 distinct legal positions of four fields.
+
+`cargo xtask sprt <base-ref>` tests the working copy against an earlier version
+([ADR 0048](docs/en/decisions/0048-sprt-against-the-previous-version.md)). It checks out
+`<base-ref>` with `git worktree` in `target/sprt/worktree`, builds its `beast-uci` there into
+`target/sprt/base-target`, removes the worktree, and refuses a revision without `beast-uci`; the
+working copy is built as usual. Both executables are copied into `target/sprt/` as `base` and
+`new`, and fastchess plays `new` first against `base` at the time control of `cargo xtask match`,
+from the positions of `xtask/data/sprt.epd` in order with both colors, without adjudication, with
+`-sprt elo0=0 elo1=5 alpha=0.05 beta=0.05 model=logistic` and at most 20 000 games, by default as
+many at a time as half the logical CPUs (`--concurrency N` changes that). The output of fastchess
+is shown as it comes; when it ends, the last block of results and the decision are written to
+`target/sprt/<base>-<new>.txt`, named by the two commits, `-dirty` marking uncommitted changes,
+next to the PGN of the same name, every game is judged like those of `cargo xtask match`, and the
+command prints the line for the commit message: the hypotheses, the decision, the LLR with its
+bounds, the Elo difference with its interval, and the games with wins, losses and draws of the new
+version. It exits with 0 only when H1 is accepted. Its unit tests read a decided and an undecided
+output, check the arguments of fastchess, and the command line.
