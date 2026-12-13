@@ -56,6 +56,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "beast-style"
+version = "0.1.0"
+dependencies = [
+ "beast-core",
+ "beast-eval",
+ "beast-search",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "beast-uci"
 version = "0.1.0"
 dependencies = [

@@ -16,6 +16,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-core` | — | lib |
 | `beast-eval` | `beast-core` | lib |
 | `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
+| `beast-style` | `beast-core`, `beast-eval`, `beast-search` | lib |
 | `beast-engine` | `beast-core`, `beast-eval`, `beast-search` | lib |
 | `beast-uci` | `beast-engine` | lib + bin |
 | `xtask` | — | bin |
@@ -393,6 +394,38 @@ alone, and a change meant to alter play writes the new total to the file and `Be
 its commit message. `beast-eval` with its
 default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
 reach the library, so `cargo check -p beast-search` still builds it with the trait only.
+
+## Layer 5: style
+
+`crates/beast-style` (`beast_style`) turns a `StyleProfile` into the two things the layers below
+take, so that neither the evaluation nor the search knows what aggression is: the weights of
+`ClassicalEval`, `StyleProfile::eval_params`, and `StylePolicy`, a `SearchPolicy`.
+`StyleProfile::NEUTRAL` gives the default weights and the decisions of `ClassicalPolicy`;
+`at_level` moves from it toward `MAX` on one axis, and `only` turns on one parameter for ablation
+([ADR 0058](docs/en/decisions/0058-style-profile-format-and-levels.md)). The values of `MAX` and the
+reference initiative weights are temporary until the experiments calibrate them.
+
+| File in `crates/beast-style/` | What it holds |
+| --- | --- |
+| `src/lib.rs` | the public API |
+| `src/profile.rs` | `StyleProfile`, `NEUTRAL`, `MAX`, `at_level`, `only`, `Component`, `eval_params`, the TOML form of a profile and `ProfileError` |
+| `src/policy.rs` | `StylePolicy`, the search decisions of a profile |
+| `params/initiative.toml` | the reference initiative weights, those at `initiative_weight` 1.0, chosen by hand ([ADR 0056](docs/en/decisions/0056-reference-initiative-weights.md)) |
+
+Where each parameter acts:
+
+| Parameter | Where it acts | How |
+| --- | --- | --- |
+| `initiative_weight` | evaluation, `eval_params` | the initiative weights become the reference weights times the parameter, rounded |
+| `king_attack_scale` | evaluation, `eval_params` | `KingSafetyParams::own_attack` becomes the attack weights times the parameter, rounded; it weighs only the attack of the side that `ClassicalEval::set_own_side` names, so the attack weights of the other side and the pawn shield, the engine's defense, stay as they are ([ADR 0057](docs/en/decisions/0057-own-king-attack-weights.md)) |
+| `sacrifice_see_margin` | search, `qsearch_see_threshold` | `-margin` for a capture that hits the king zone, 0 for any other |
+| `king_threat_lmr_relief` | search, `lmr_adjustment` | `-relief` for a move that hits the king zone, 0 for any other |
+| `king_threat_no_futility` | search, `allow_futility` | `false` for a move that hits the king zone when set |
+| `contempt` | search, `draw_score` | `-contempt` for the engine's side, the side to move at the root |
+
+`allow_null_move` stays at its default for every profile. A profile in TOML is one table of the six
+keys; every key is required, an unknown key is an error, and so are a number that is not finite and
+a negative value of any parameter but `contempt`.
 
 ## Layer 6: engine
 

@@ -1,0 +1,17 @@
+# The reference initiative weights: the weights of the initiative terms at `initiative_weight`
+# 1.0, which a style profile scales by its own `initiative_weight` (ADR 0056). The format is that
+# of `[initiative]` in `crates/beast-eval/params/default.toml` (ADR 0031, ADR 0055): every weight
+# is a pair `[middlegame, endgame]` in centipawns, and every key is required.
+#
+# Chosen by hand and temporary: the experiments calibrate them. Like the king attack, the
+# initiative matters while there is material to attack with, so every weight fades out toward the
+# endgame.
+
+# Per knight or bishop off its start square.
+development = [10, 0]
+# Per file at or next to the enemy king without an own pawn.
+open_lines = [15, 0]
+# Per own pawn on those files on ranks 4 to 6.
+pawn_storm = [10, 0]
+# By the number of pieces attacking the enemy king zone: 0, 1, 2, 3, and 4 or more.
+attackers = [[0, 0], [5, 0], [20, 0], [45, 0], [70, 0]]
