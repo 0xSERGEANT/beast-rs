@@ -618,6 +618,8 @@ committed.
 | `src/stats.rs` | `beast-arena stats`, the pairs and pentanomial counts, the record, the score, the Elo and the intervals, and `stats.csv` |
 | `src/report.rs` | the five charts of a plan, grouped by opponent, and `report.html` with its style, its theme switch and its table |
 | `src/svg.rs` | `Chart`, a horizontal bar chart of grouped rows with whiskers, the variables of the light and the dark theme, and the rules of a chart |
+| `src/hand_picked.rs` | the tests of every metric on the hand-picked games and of the statistics on synthetic matches, built only for `cargo test` |
+| `tests/data/*.pgn` | the hand-picked games, one file per metric, whose counts the doc comment of each test works out by hand |
 
 An experiment file names the experiment, its research questions, the games of a match, the
 positions, the seed of fastchess, the games played at once, the time per move and its margin, and
@@ -699,6 +701,20 @@ known ratio and mean interval and their NaN bounds, a whole `stats.csv` row and 
 the files of a run from a `games.csv`, the bars, axes, ticks, outlines, groups, bands, coloring
 and themes of a chart, every chart of a plan with one or several opponents, and the header, the
 sections, the table, the themes and the switch of the report, which loads nothing from elsewhere.
+
+Each metric is also tested on games picked by hand in `crates/beast-arena/tests/data/`, one file
+per metric, with its counts worked out in the doc comment of the test before the code ran on them.
+`sacrifices.pgn` holds a Greek gift, the exchange given with Black, a pawn left to be taken, which
+is exactly −100 and so no sacrifice, en passant, a promotion taken at once and castling, which never
+are, and a queen given by the opponent, which does not count for the configuration. `king_pressure.pgn`
+counts a rook, a queen and the knights move by move, and a pawn and a king that never count.
+`decisiveness.pgn` has a game won, lost and drawn with either color, and `length.pgn` the plies
+from the start position, from a position with Black to move, from a FEN at move 40 and of a game
+without a move; a game without a result is left out in two of them. The statistics are tested on
+synthetic matches of 1000 and of 30 pairs with known pentanomial counts and known counts per game,
+read back through `games.csv`, whose score, Elo and metric intervals are given to nine decimals as
+the formulas of ADR 0063 give them, worked out apart from this code, and on two sweeps with an
+infinite Elo.
 
 `cargo xtask experiment <experiment.toml>` builds `beast-uci` and `beast-arena` in release and runs
 `plan`, `run`, `metrics` and `stats` on the experiment from the workspace root.

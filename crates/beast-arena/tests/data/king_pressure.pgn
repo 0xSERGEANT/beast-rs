@@ -1,0 +1,26 @@
+[Event "King pressure: a rook, a queen and a knight"]
+[Round "1"]
+[White "a"]
+[Black "b"]
+[Result "1-0"]
+[FEN "6k1/8/8/8/8/8/8/R2QK1N1 w - - 0 1"]
+
+1. Ra7 Kh8 2. Qd3 Kg8 3. Nf3 Kf8 4. Ng5 Ke8 1-0
+
+[Event "King pressure: a pawn and a king never count"]
+[Round "1"]
+[White "b"]
+[Black "a"]
+[Result "0-1"]
+[FEN "8/8/8/8/8/5pk1/8/6K1 b - - 0 1"]
+
+1... f2+ 2. Kf1 Kf3 0-1
+
+[Event "King pressure: a bishop and a knight"]
+[Round "2"]
+[White "a"]
+[Black "b"]
+[Result "1/2-1/2"]
+[FEN "4k3/8/8/8/8/8/8/2B1K1N1 w - - 0 1"]
+
+1. Ba3 Kd8 2. Nf3 Kc8 3. Ne5 1/2-1/2

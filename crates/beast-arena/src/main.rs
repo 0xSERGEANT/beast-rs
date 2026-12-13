@@ -6,6 +6,8 @@
 #![warn(clippy::missing_docs_in_private_items)]
 
 mod experiment;
+#[cfg(test)]
+mod hand_picked;
 mod metrics;
 mod pgn;
 mod plan;
