@@ -8,7 +8,7 @@
 < bestmove d7d5 ponder g1f3
 > go depth 2
 < info depth 1 score cp -10 nodes 21 nps time pv d7d5
-< info depth 2 score cp -40 nodes 74 nps time pv d7d5 g1f3
+< info depth 2 score cp -40 nodes 71 nps time pv d7d5 g1f3
 < bestmove d7d5 ponder g1f3
 > setoption name Hash value 1
 > go wtime 60000 btime 60000

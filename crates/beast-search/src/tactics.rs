@@ -6,8 +6,8 @@ use std::sync::atomic::AtomicBool;
 use beast_core::position::{All, Position};
 use beast_core::types::{Depth, Move, MoveList, Ply, Score};
 
-use crate::testing::{MaterialEval, position};
-use crate::{ClassicalPolicy, Limits, Searcher};
+use crate::testing::{MaterialEval, NoPruning, position};
+use crate::{ClassicalPolicy, Limits, SearchPolicy, Searcher};
 
 /// The legal moves of `pos`.
 fn moves(pos: &Position) -> Vec<Move> {
@@ -45,7 +45,12 @@ fn every_reply_mated(pos: &mut Position, n: u32) -> bool {
 
 /// The search of `fen` with the material evaluation to `depth`.
 fn search(fen: &str, depth: i32) -> crate::SearchResult {
-    let mut searcher = Searcher::new(MaterialEval, ClassicalPolicy, 1);
+    search_with(fen, depth, ClassicalPolicy)
+}
+
+/// The search of `fen` with the material evaluation and `policy` to `depth`.
+fn search_with<P: SearchPolicy>(fen: &str, depth: i32, policy: P) -> crate::SearchResult {
+    let mut searcher = Searcher::new(MaterialEval, policy, 1);
     let limits = Limits {
         depth: Some(Depth::new(depth)),
         ..Limits::default()
@@ -59,7 +64,9 @@ fn search(fen: &str, depth: i32) -> crate::SearchResult {
 }
 
 /// The search finds each forced mate at its exact distance, as the exhaustive search measures
-/// it, and its best move keeps the mate within one move less.
+/// it, and its best move keeps the mate within one move less: without pruning at the depth of the
+/// mate, and with the classical policy, whose reductions search some mating lines shallower, at
+/// most two plies deeper.
 #[test]
 fn mates_in_one_to_three() {
     let cases = [
@@ -79,15 +86,19 @@ fn mates_in_one_to_three() {
         let plies = u16::try_from(2 * n - 1).unwrap_or(u16::MAX);
         let distance = Ply::new(plies).unwrap_or(Ply::MAX);
         let depth = i32::try_from(2 * n).unwrap_or(i32::MAX);
-        let result = search(fen, depth);
-        assert_eq!(result.score, Score::mate_in(distance), "{fen}");
-        let best = result.best.unwrap_or_else(|| panic!("{fen}: no best move"));
-        pos.make_move(best);
-        assert!(
-            every_reply_mated(&mut pos, n - 1),
-            "{fen}: {} lets go",
-            best.to_uci()
-        );
+        let full = search_with(fen, depth, NoPruning);
+        let classical = search(fen, depth + 2);
+        for result in [full, classical] {
+            assert_eq!(result.score, Score::mate_in(distance), "{fen}");
+            let best = result.best.unwrap_or_else(|| panic!("{fen}: no best move"));
+            pos.make_move(best);
+            assert!(
+                every_reply_mated(&mut pos, n - 1),
+                "{fen}: {} lets go",
+                best.to_uci()
+            );
+            pos.unmake_move();
+        }
     }
 }
 

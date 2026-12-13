@@ -1,6 +1,7 @@
 //! Principal variation search: negamax with null windows after the first move, draws by the
 //! rules at every node but the root, mates scored by their distance from the root (ADR 0035,
-//! ADR 0038), null-move pruning (ADR 0052) and futility pruning (ADR 0053).
+//! ADR 0038), null-move pruning (ADR 0052), futility pruning (ADR 0053) and late move reductions
+//! (ADR 0054).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -25,6 +26,9 @@ const NULL_MOVE_DEPTH: Depth = Depth::new(3);
 
 /// The margins of futility pruning in centipawns, by the depth left: 1, 2 and 3 plies (ADR 0053).
 const FUTILITY_MARGINS: [i32; 3] = [150, 300, 450];
+
+/// The least depth left at which a node reduces its late quiet moves (ADR 0054).
+const LMR_DEPTH: Depth = Depth::new(3);
 
 /// A bound beyond every score the search returns: a mate at the root itself.
 pub(crate) const INFINITY: Score = Score::mate_in(Ply::ZERO);
@@ -149,6 +153,7 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
                 alpha,
                 INFINITY,
                 index == 0,
+                Depth::ZERO,
                 &mut line,
             )?;
             if best.is_none() || score > alpha {
@@ -169,8 +174,8 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
     /// `pos`. Fail-soft: the score may lie outside the window. Outside the principal variation, an
     /// entry of the transposition table searched at least as deep ends the node when its bound
     /// settles the window, and so does a null move that fails high (ADR 0052); near the leaves,
-    /// quiet moves that cannot reach alpha are skipped (ADR 0053). Meaningless once
-    /// [`Search::stopped`] is set.
+    /// quiet moves that cannot reach alpha are skipped (ADR 0053), and late quiet moves are
+    /// searched first to a reduced depth (ADR 0054). Meaningless once [`Search::stopped`] is set.
     #[expect(
         clippy::too_many_arguments,
         reason = "the window, the depth, the line and the last move are the state of one recursive \
@@ -237,18 +242,28 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         let mut best_move = None;
         let mut quiets = MoveList::new();
         let mut child = Vec::new();
-        let mut first = true;
+        let late = LateMoves {
+            depth,
+            futile,
+            reduces: depth >= LMR_DEPTH && !pos.in_check(),
+            pv: !null_window,
+        };
+        // The moves searched so far; skipped moves do not count.
+        let mut searched: usize = 0;
         while let Some(mv) = picker.next(pos, &self.tables.history) {
             let quiet = !pos.is_capture_stage(mv);
-            if futile && quiet && !first && self.skips(pos, mv, depth) {
-                continue;
-            }
-            let Some(score) = self.child(pos, mv, depth, ply, alpha, beta, first, &mut child)
+            let first = searched == 0;
+            let Some(reduction) = self.late_move(pos, mv, late, searched, picker.in_quiet_stage())
             else {
+                continue;
+            };
+            let Some(score) = self.child(
+                pos, mv, depth, ply, alpha, beta, first, reduction, &mut child,
+            ) else {
                 // A limit stopped the search: nothing is stored, and the score is never used.
                 return Score::DRAW;
             };
-            first = false;
+            searched += 1;
             best = best.max(score);
             if score > alpha {
                 alpha = score;
@@ -267,7 +282,7 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
                 quiets.push(mv);
             }
         }
-        if first {
+        if searched == 0 {
             return self.terminal(pos, ply);
         }
         let bound = bound_of(best, original, beta);
@@ -303,12 +318,43 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         Some(score)
     }
 
-    /// Whether futility pruning skips the quiet move `mv` of a futile node with `depth` plies left:
-    /// it gives no check and the policy allows it (ADR 0053). The facts are computed only here,
-    /// for the moves the rule considers (ADR 0051).
-    fn skips(&self, pos: &Position, mv: Move, depth: Depth) -> bool {
-        let facts = MoveFacts::new(pos, mv);
-        !facts.gives_check && self.policy.allow_futility(&facts, depth)
+    /// What a node with the rules `late` does with `mv`, after `searched` moves, which came from the
+    /// quiet stage of the picker when `quiet_stage` is set: `None` when futility pruning skips it
+    /// (ADR 0053), or else the reduction to search it with (ADR 0054). The first move is never
+    /// skipped or reduced. The facts of the move are computed only when one of the rules
+    /// considers it (ADR 0051).
+    fn late_move(
+        &self,
+        pos: &Position,
+        mv: Move,
+        late: LateMoves,
+        searched: usize,
+        quiet_stage: bool,
+    ) -> Option<Depth> {
+        if searched == 0 {
+            return Some(Depth::ZERO);
+        }
+        let mut facts = None;
+        if late.futile && !pos.is_capture_stage(mv) {
+            let facts = *facts.get_or_insert_with(|| MoveFacts::new(pos, mv));
+            if !facts.gives_check && self.policy.allow_futility(&facts, late.depth) {
+                return None;
+            }
+        }
+        if !late.reduces || !quiet_stage {
+            return Some(Depth::ZERO);
+        }
+        let facts = *facts.get_or_insert_with(|| MoveFacts::new(pos, mv));
+        if facts.gives_check {
+            return Some(Depth::ZERO);
+        }
+        let adjustment = self.policy.lmr_adjustment(&facts, late.depth);
+        Some(late_move_reduction(
+            late.depth,
+            searched + 1,
+            late.pv,
+            adjustment,
+        ))
     }
 
     /// Records the quiet move `mv` of `us` that caused a cutoff at `depth` and `ply`: it becomes
@@ -323,11 +369,14 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
 
     /// The score of `mv` from the side that plays it, searched to one less than `depth`: the
     /// full window for the first move, a null window above `alpha` for the others with a full
-    /// search again when it fails high inside the window. Its principal variation goes in
-    /// `line`. `None` when a limit stops the search.
+    /// search again when it fails high inside the window. A move after the first with a
+    /// `reduction` above zero is first searched with the null window to that many plies less,
+    /// and as above only when it scores above `alpha` (ADR 0054). Its principal variation goes
+    /// in `line`. `None` when a limit stops the search.
     #[expect(
         clippy::too_many_arguments,
-        reason = "the window, the depth and the line are the state of one recursive call"
+        reason = "the window, the depth, the reduction and the line are the state of one \
+                  recursive call"
     )]
     fn child(
         &mut self,
@@ -338,6 +387,7 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         alpha: Score,
         beta: Score,
         first: bool,
+        reduction: Depth,
         line: &mut Vec<Move>,
     ) -> Option<Score> {
         if !self.enter() {
@@ -350,11 +400,27 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         let score = if first {
             -self.pvs(pos, depth, next, -beta, -alpha, line, false)
         } else {
-            let null = -self.pvs(pos, depth, next, -above(alpha), -alpha, line, false);
-            if null > alpha && null < beta && !self.stopped {
-                -self.pvs(pos, depth, next, -beta, -alpha, line, false)
-            } else {
-                null
+            let reduced = (reduction > Depth::ZERO).then(|| {
+                -self.pvs(
+                    pos,
+                    depth - reduction,
+                    next,
+                    -above(alpha),
+                    -alpha,
+                    line,
+                    false,
+                )
+            });
+            match reduced {
+                Some(score) if score <= alpha || self.stopped => score,
+                _ => {
+                    let null = -self.pvs(pos, depth, next, -above(alpha), -alpha, line, false);
+                    if null > alpha && null < beta && !self.stopped {
+                        -self.pvs(pos, depth, next, -beta, -alpha, line, false)
+                    } else {
+                        null
+                    }
+                }
             }
         };
         pos.unmake_move();
@@ -420,6 +486,40 @@ fn may_pass(pos: &Position, depth: Depth) -> bool {
         ]
         .into_iter()
         .any(|kind| pos.pieces(us, kind) != SquareSet::EMPTY)
+}
+
+/// What a node decides once for its moves after the first (ADR 0053, ADR 0054).
+#[derive(Copy, Clone, Debug)]
+struct LateMoves {
+    /// The depth left at the node.
+    depth: Depth,
+    /// Whether the static evaluation plus the futility margin is at most alpha.
+    futile: bool,
+    /// Whether the node has the depth to reduce and is not in check.
+    reduces: bool,
+    /// Whether the node is of the principal variation.
+    pv: bool,
+}
+
+/// The late move reduction of the `index`-th move searched at a node with `depth` plies left,
+/// counted from 1: ⌊0.75 + ln depth · ln index / 2.25⌋, one less at a node of the principal
+/// variation `pv`, plus the `adjustment` of the policy, bounded to [0, depth − 2] (ADR 0054). The
+/// formula never comes within 10⁻⁶ of a whole number for a depth and an index up to 255, so the
+/// rounding is the same on every machine.
+fn late_move_reduction(depth: Depth, index: usize, pv: bool, adjustment: i32) -> Depth {
+    let d = f64::from(depth.get());
+    // Invariant: a node has at most 218 legal moves, so the index fits in a `u32`.
+    let i = f64::from(u32::try_from(index).expect("a move index fits in a u32"));
+    let formula = (0.75 + d.ln() * i.ln() / 2.25).floor();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the formula is below 10 for every depth and index a search reaches"
+    )]
+    let base = formula as i32 - i32::from(pv);
+    let plies = base
+        .saturating_add(adjustment)
+        .clamp(0, (depth.get() - 2).max(0));
+    Depth::new(plies)
 }
 
 /// The margin of futility pruning with `depth` plies left, `None` above 3 plies (ADR 0053).
@@ -706,7 +806,7 @@ mod tests {
                 Some(best),
                 "{fen}"
             );
-            let refused = classical(fen, 5, RecordingPolicy::pruning(false, false));
+            let refused = classical(fen, 5, RecordingPolicy::pruning(false, false, false));
             assert_eq!(refused.nodes, nodes, "{fen}");
         }
     }
@@ -716,7 +816,7 @@ mod tests {
     #[test]
     fn null_move_asks_the_policy() {
         let fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
-        let policy = RecordingPolicy::pruning(true, false);
+        let policy = RecordingPolicy::pruning(true, false, false);
         let mut searcher = crate::Searcher::new(beast_eval::ClassicalEval::default(), &policy, 1);
         let limits = crate::Limits {
             depth: Some(Depth::new(5)),
@@ -762,7 +862,7 @@ mod tests {
             ),
         ];
         for (fen, nodes, score, best) in cases {
-            let result = classical(fen, 6, RecordingPolicy::pruning(true, false));
+            let result = classical(fen, 6, RecordingPolicy::pruning(true, false, false));
             assert_eq!(
                 (result.nodes, result.score, result.best.map(Move::to_uci)),
                 (nodes, Score::cp(score), Some(best.to_owned())),
@@ -796,7 +896,7 @@ mod tests {
             ),
         ];
         for (fen, nodes, score, best) in cases {
-            let result = classical(fen, 6, RecordingPolicy::pruning(false, true));
+            let result = classical(fen, 6, RecordingPolicy::pruning(false, true, false));
             assert_eq!(
                 (result.nodes, result.score, result.best.map(Move::to_uci)),
                 (nodes, Score::cp(score), Some(best.to_owned())),
@@ -810,7 +910,7 @@ mod tests {
     #[test]
     fn futility_asks_about_quiet_moves() {
         let fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
-        let policy = RecordingPolicy::pruning(false, true);
+        let policy = RecordingPolicy::pruning(false, true, false);
         classical(fen, 5, &policy);
         let calls = policy.futility_calls.borrow();
         assert!(!calls.is_empty());
@@ -887,12 +987,12 @@ mod tests {
     #[test]
     fn futile_node_searches_its_first_move() {
         let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-        let allowed = RecordingPolicy::pruning(false, true);
+        let allowed = RecordingPolicy::pruning(false, true, false);
         let (score, nodes, depths) = futile_node(start, 1, 0, 1, &allowed);
         assert_eq!(score, Score::cp(-500));
         assert_eq!(nodes, 2);
         assert_eq!(depths, vec![Depth::new(1); 19]);
-        let refused = RecordingPolicy::pruning(false, false);
+        let refused = RecordingPolicy::pruning(false, false, false);
         let (score, nodes, depths) = futile_node(start, 1, 0, 1, &refused);
         assert_eq!(score, Score::cp(-500));
         assert_eq!(nodes, 21);
@@ -906,7 +1006,7 @@ mod tests {
     fn futility_margins() {
         let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
         let at_root = |depth: i32, alpha: i32, beta: i32| {
-            let policy = RecordingPolicy::pruning(false, true);
+            let policy = RecordingPolicy::pruning(false, true, false);
             let (_, _, depths) = futile_node(start, depth, alpha, beta, &policy);
             depths.iter().filter(|&&d| d == Depth::new(depth)).count()
         };
@@ -920,7 +1020,7 @@ mod tests {
         assert_eq!(futility_margin(Depth::new(4)), None);
         assert_eq!(futility_margin(Depth::new(0)), None);
         // In check from the rook on a1, White has only quiet evasions.
-        let policy = RecordingPolicy::pruning(false, true);
+        let policy = RecordingPolicy::pruning(false, true, false);
         let (_, _, depths) = futile_node("4k3/8/8/8/8/8/3PPP2/r3K3 w - - 0 1", 1, 0, 1, &policy);
         assert_eq!(depths, Vec::<Depth>::new());
     }
@@ -935,7 +1035,7 @@ mod tests {
         pos.generate::<All>(&mut moves);
         let checks = moves.iter().filter(|&mv| pos.gives_check(mv)).count();
         assert_eq!(checks, 1);
-        let policy = RecordingPolicy::pruning(false, true);
+        let policy = RecordingPolicy::pruning(false, true, false);
         let (_, nodes, depths) = futile_node(fen, 1, 0, 1, &policy);
         assert_eq!(depths.len(), moves.len() - 2);
         // The node, its first move, the check, and the first evasion of Black, which fails high.
@@ -948,7 +1048,7 @@ mod tests {
     fn skipped_moves_keep_their_history() {
         let mut pos = position("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
         let mate = pos.parse_uci_move("a1a8").unwrap_or_else(|e| panic!("{e}"));
-        let policy = RecordingPolicy::pruning(false, true);
+        let policy = RecordingPolicy::pruning(false, true, false);
         let mut eval = WhiteBehind;
         let mut tables = Tables::new(0);
         let stop = AtomicBool::new(false);
@@ -979,6 +1079,126 @@ mod tests {
             .count();
         assert_eq!(penalized, 1);
         assert_eq!(tables.history.get(Color::White, mate), 1);
+    }
+
+    /// The tree of the search with late move reductions and no pruning, to depth 6, with the
+    /// adjustment of the policy at 0 and at 1: its nodes, score and move, recorded when the
+    /// heuristic was added, change with any of its rules.
+    #[test]
+    fn lmr_tree() {
+        let cases = [
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                [(83_864, 104), (74_811, 104)],
+                "c3d5",
+            ),
+            (
+                "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N1P/PP1P1PP1/RNBQR1K1 b - - 0 9",
+                [(39_038, 7), (24_981, 9)],
+                "c6a5",
+            ),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                [(152_179, 24), (140_389, 24)],
+                "e2a6",
+            ),
+        ];
+        for (fen, by_adjustment, best) in cases {
+            for (adjustment, (nodes, score)) in [0, 1].into_iter().zip(by_adjustment) {
+                let mut policy = RecordingPolicy::pruning(false, false, true);
+                policy.lmr = adjustment;
+                let result = classical(fen, 6, policy);
+                assert_eq!(
+                    (result.nodes, result.score, result.best.map(Move::to_uci)),
+                    (nodes, Score::cp(score), Some(best.to_owned())),
+                    "{fen}, {adjustment}"
+                );
+            }
+        }
+    }
+
+    /// The reductions ask the policy only about quiet moves without check, with at least three
+    /// plies left.
+    #[test]
+    fn lmr_asks_about_quiet_moves() {
+        let fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+        let policy = RecordingPolicy::pruning(false, false, true);
+        classical(fen, 5, &policy);
+        let calls = policy.lmr_calls.borrow();
+        assert!(!calls.is_empty());
+        for &(facts, depth) in calls.iter() {
+            assert!(!facts.is_capture && !facts.gives_check, "{facts:?}");
+            assert!(depth >= Depth::new(3), "{depth:?}");
+        }
+    }
+
+    /// The reduction of the formula, one less in the principal variation, moved by the
+    /// adjustment, and bounded to [0, depth − 2].
+    #[test]
+    fn late_move_reductions() {
+        let r = |depth, index, pv, adjustment| {
+            late_move_reduction(Depth::new(depth), index, pv, adjustment).get()
+        };
+        // ⌊0.75 + ln 3 · ln 2 / 2.25⌋ = ⌊1.09⌋.
+        assert_eq!(r(3, 2, false, 0), 1);
+        assert_eq!(r(3, 2, true, 0), 0);
+        assert_eq!(r(3, 1, false, 0), 0);
+        // ⌊0.75 + ln 10 · ln 30 / 2.25⌋ = ⌊4.23⌋.
+        assert_eq!(r(10, 30, false, 0), 4);
+        assert_eq!(r(10, 30, true, 0), 3);
+        assert_eq!(r(10, 30, false, -2), 2);
+        assert_eq!(r(10, 30, false, 3), 7);
+        assert_eq!(r(10, 30, false, 10), 8);
+        assert_eq!(r(10, 30, false, i32::MIN), 0);
+        assert_eq!(r(10, 30, false, i32::MAX), 8);
+        // ⌊0.75 + ln 20 · ln 60 / 2.25⌋ = ⌊6.73⌋.
+        assert_eq!(r(20, 60, false, 0), 6);
+        assert_eq!(r(3, 200, false, 5), 1);
+    }
+
+    /// A node in check reduces none of its evasions: with three plies left, three quiet king
+    /// moves and a window none of them reaches, the policy is never asked.
+    #[test]
+    fn no_reduction_in_check() {
+        let mut pos = position("4k3/8/8/8/8/8/8/r3K2R w K - 0 1");
+        assert!(pos.in_check());
+        let policy = RecordingPolicy::pruning(false, false, true);
+        let mut eval = MaterialEval;
+        let mut tables = Tables::new(0);
+        let stop = AtomicBool::new(false);
+        let mut search = Search::new(
+            &mut eval,
+            &policy,
+            &mut tables,
+            Color::White,
+            Budget::new(None, None, &stop),
+        );
+        let mut line = Vec::new();
+        search.pvs(
+            &mut pos,
+            Depth::new(3),
+            ply(1),
+            Score::cp(999),
+            Score::cp(1000),
+            &mut line,
+            false,
+        );
+        // No evasion reaches the window, so every one is searched.
+        assert_eq!(*policy.lmr_calls.borrow(), Vec::new());
+    }
+
+    /// The formula of the reductions stays at least 10⁻⁶ away from every whole number for depths
+    /// and indices up to 255, so a difference in the last bit of `ln` between machines cannot
+    /// change a reduction, and the bench stays the same everywhere.
+    #[test]
+    fn reductions_round_the_same_everywhere() {
+        for depth in 1..=255_u32 {
+            for index in 1..=255_u32 {
+                let value = 0.75 + f64::from(depth).ln() * f64::from(index).ln() / 2.25;
+                let distance = (value - value.round()).abs();
+                assert!(distance > 1e-6, "{depth}, {index}: {value}");
+            }
+        }
     }
 
     /// The rules of a null move that need no evaluation: three plies left, not in check, and a
@@ -1031,7 +1251,7 @@ mod tests {
     fn no_null_move_after_a_null_move() {
         for after_null in [false, true] {
             let mut pos = Position::startpos();
-            let policy = RecordingPolicy::pruning(true, false);
+            let policy = RecordingPolicy::pruning(true, false, false);
             let mut eval = AlwaysAhead;
             let mut tables = Tables::new(0);
             let stop = AtomicBool::new(false);
@@ -1063,7 +1283,7 @@ mod tests {
         // The pass of a node with nine plies left searches three plies below it, where the same
         // node would try a null move if the pass did not mark it.
         let mut pos = Position::startpos();
-        let policy = RecordingPolicy::pruning(true, false);
+        let policy = RecordingPolicy::pruning(true, false, false);
         let mut eval = AlwaysAhead;
         let mut tables = Tables::new(0);
         let stop = AtomicBool::new(false);
@@ -1089,7 +1309,7 @@ mod tests {
             (Score::from_raw(-31_000).unwrap_or(Score::DRAW), 1),
         ] {
             let mut pos = Position::startpos();
-            let policy = RecordingPolicy::pruning(true, false);
+            let policy = RecordingPolicy::pruning(true, false, false);
             let mut eval = AlwaysAhead;
             let mut tables = Tables::new(0);
             let stop = AtomicBool::new(false);
@@ -1131,7 +1351,7 @@ mod tests {
             "8/8/8/4k3/4P3/4K3/8/8 w - - 0 1",
             "8/8/8/4k3/4P3/4K3/8/8 b - - 0 1",
         ] {
-            let policy = RecordingPolicy::pruning(true, false);
+            let policy = RecordingPolicy::pruning(true, false, false);
             let pruned = classical(fen, 9, &policy);
             assert!(policy.null_calls.borrow().is_empty(), "{fen}");
             let plain = classical(fen, 9, NoPruning);

@@ -56,6 +56,10 @@ pub(crate) struct RecordingPolicy {
     pub(crate) futility: bool,
     /// The facts and depth of every call of `allow_futility`, in order.
     pub(crate) futility_calls: RefCell<Vec<(MoveFacts, Depth)>>,
+    /// The answer of `lmr_adjustment`.
+    pub(crate) lmr: i32,
+    /// The facts and depth of every call of `lmr_adjustment`, in order.
+    pub(crate) lmr_calls: RefCell<Vec<(MoveFacts, Depth)>>,
 }
 
 impl RecordingPolicy {
@@ -77,15 +81,19 @@ impl RecordingPolicy {
             null_calls: RefCell::new(Vec::new()),
             futility: true,
             futility_calls: RefCell::new(Vec::new()),
+            lmr: 0,
+            lmr_calls: RefCell::new(Vec::new()),
         }
     }
 
-    /// The classical policy that allows null-move pruning when `null_move` is set and futility
-    /// pruning when `futility` is, with no calls yet.
-    pub(crate) const fn pruning(null_move: bool, futility: bool) -> Self {
+    /// The classical policy that allows null-move pruning when `null_move` is set, futility
+    /// pruning when `futility` is, and late move reductions when `reductions` is, with no calls
+    /// yet; refused reductions are cancelled by the lowest adjustment.
+    pub(crate) const fn pruning(null_move: bool, futility: bool, reductions: bool) -> Self {
         let mut policy = Self::new(Score::DRAW);
         policy.null_move = null_move;
         policy.futility = futility;
+        policy.lmr = if reductions { 0 } else { i32::MIN };
         policy
     }
 }
@@ -111,6 +119,11 @@ impl SearchPolicy for RecordingPolicy {
         self.futility_calls.borrow_mut().push((*facts, depth));
         self.futility
     }
+
+    fn lmr_adjustment(&self, facts: &MoveFacts, depth: Depth) -> i32 {
+        self.lmr_calls.borrow_mut().push((*facts, depth));
+        self.lmr
+    }
 }
 
 /// A policy behind a reference, so that a test reads what a [`RecordingPolicy`] recorded after
@@ -131,6 +144,10 @@ impl<P: SearchPolicy> SearchPolicy for &P {
     fn allow_futility(&self, facts: &MoveFacts, depth: Depth) -> bool {
         (**self).allow_futility(facts, depth)
     }
+
+    fn lmr_adjustment(&self, facts: &MoveFacts, depth: Depth) -> i32 {
+        (**self).lmr_adjustment(facts, depth)
+    }
 }
 
 /// The classical policy with every pruning and reduction refused, so that the search visits the
@@ -146,6 +163,10 @@ impl SearchPolicy for NoPruning {
 
     fn allow_futility(&self, _facts: &MoveFacts, _depth: Depth) -> bool {
         false
+    }
+
+    fn lmr_adjustment(&self, _facts: &MoveFacts, _depth: Depth) -> i32 {
+        i32::MIN
     }
 }
 

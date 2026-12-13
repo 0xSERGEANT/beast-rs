@@ -70,6 +70,15 @@ pub trait SearchPolicy {
         let _ = (facts, depth);
         true
     }
+
+    /// The plies added to the late move reduction of a quiet move with the facts `facts`, which
+    /// gives no check, at a node with `depth` plies left (ADR 0051, ADR 0054); a negative value
+    /// reduces less, and the search bounds the sum to [0, depth − 2]. The default is 0: the
+    /// reduction of the formula.
+    fn lmr_adjustment(&self, facts: &MoveFacts, depth: Depth) -> i32 {
+        let _ = (facts, depth);
+        0
+    }
 }
 
 /// The classical engine: every decision of [`SearchPolicy`] at its default.
@@ -164,6 +173,18 @@ mod tests {
         };
         for depth in [1, 2, 3] {
             assert!(ClassicalPolicy.allow_futility(&facts, Depth::new(depth)));
+        }
+    }
+
+    /// The classical engine reduces by the formula alone.
+    #[test]
+    fn classical_lmr_adjustment_is_zero() {
+        let facts = MoveFacts {
+            hits_king_zone: true,
+            ..MoveFacts::default()
+        };
+        for depth in [3, 6, 20] {
+            assert_eq!(ClassicalPolicy.lmr_adjustment(&facts, Depth::new(depth)), 0);
         }
     }
 

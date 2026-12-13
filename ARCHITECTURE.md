@@ -287,12 +287,12 @@ names `ClassicalEval`. The search reads the position only through the Position A
 | `lib.rs` | the public API |
 | `policy.rs` | `SearchPolicy`, `MoveFacts` and `ClassicalPolicy` |
 | `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
-| `pvs.rs` | principal variation search, the limits of one search, draws by the rules, mate scores, null-move and futility pruning |
+| `pvs.rs` | principal variation search, the limits of one search, draws by the rules, mate scores, null-move and futility pruning, and late move reductions |
 | `qsearch.rs` | the quiescence search |
 | `tt.rs` | the transposition table |
-| `ordering.rs` | `MovePicker`, the order of the moves of a node |
+| `ordering.rs` | `MovePicker`, the order of the moves of a node, and whether a move came from its quiet stage |
 | `tables.rs` | the killer moves, the history, and every table of a searcher together |
-| `tactics.rs` | test only: mates in one to three moves and tactics, against an exhaustive search for mates that uses only the move generator |
+| `tactics.rs` | test only: mates in one to three moves and tactics, against an exhaustive search for mates that uses only the move generator; a mate is found at its own depth without pruning, and at most two plies deeper with the classical policy, whose reductions search some mating lines shallower |
 | `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns configured answers, `NoPruning`, the classical policy with every pruning refused, and an observer that keeps every report |
 
 `SearchPolicy` is the extension point through which a style changes the search: every method has
@@ -306,9 +306,11 @@ check, keeps its material by SEE, and attacks the opponent's king zone, the last
 ([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)); the policy never
 sees the position. `qsearch_see_threshold` decides the SEE pruning of the quiescence search, and
 `allow_null_move`, given the depth left since a null move plays no move, decides null-move pruning,
-and `allow_futility`, given the facts of a quiet move and the depth left, decides futility pruning
-([ADR 0051](docs/en/decisions/0051-policy-hooks-for-pruning.md)); the facts of a quiet move are
-computed only when futility pruning considers it. A test policy that refuses every
+`allow_futility`, given the facts of a quiet move and the depth left, decides futility pruning,
+and `lmr_adjustment`, given the same, adds plies to a late move reduction or, when negative, takes
+them away ([ADR 0051](docs/en/decisions/0051-policy-hooks-for-pruning.md)); the facts of a quiet
+move are computed at most once, and only when one of these considers it. The test policy cancels
+every reduction with the lowest adjustment. A test policy that refuses every
 pruning visits the nodes that the search visited before pruning, counted then, so each heuristic
 is shown to stay out of the way when the policy says no.
 
@@ -346,6 +348,18 @@ skips every quiet move after the first move it searches, unless the move gives c
 `allow_futility` refuses; captures and queen promotions, the moves of the capture stage, are never
 skipped. A skipped move is not searched: it neither counts as the first move nor loses history when
 a later move fails high, and the node returns the best score of the moves it searched.
+
+Late move reductions ([ADR 0054](docs/en/decisions/0054-late-move-reductions.md)) apply at a node
+with at least 3 plies left that is not in check, to a move after the first that comes from the
+quiet stage of `MovePicker`, after the table move, the good captures and the killers, and gives no
+check. The i-th move searched, counted from 1 without the skipped ones, is reduced by
+⌊0.75 + ln d · ln i / 2.25⌋ plies at depth d, one less in the principal variation, plus
+`lmr_adjustment`, bounded to [0, d − 2]; the formula is computed in `f64` and never comes within
+10⁻⁶ of a whole number for a depth and an index up to 255, so the bench is the same on every
+machine. A move with a reduction above zero is searched first with the null window above alpha to
+that many plies less; if it scores above alpha, it is searched as before, with the null window at
+full depth and then the full window when that lands inside it. A reduction of zero is the search
+without the heuristic.
 
 `Searcher::new` takes the size of the transposition table in megabytes: the largest power of two of
 12-byte entries that fits, found by the low bits of the key and checked by its high 32 bits
