@@ -87,7 +87,9 @@ Invariants:
   so a move with stray promotion bits is never legal
   ([ADR 0025](docs/en/decisions/0025-move-equality-by-bits.md)).
 - `Ply` is at most `Ply::MAX` (255), so mate scores are `32 000 - ply` and every `Score` fits in an
-  `i16`.
+  `i16`. `Score::get` and `Score::from_raw` expose that value for the search, and `from_raw`
+  refuses anything beyond ±32 000
+  ([ADR 0041](docs/en/decisions/0041-raw-value-of-a-score.md)).
 - `Depth` and `Ply` are separate types, so remaining depth and distance from the root do not mix
   in arithmetic.
 - Enums have fixed discriminants (`Color`, `PieceKind`, `Piece` = `color * 6 + kind`, `File`,
