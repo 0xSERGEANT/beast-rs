@@ -16,6 +16,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-core` | — | lib |
 | `beast-eval` | `beast-core` | lib |
 | `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
+| `beast-engine` | `beast-core`, `beast-eval`, `beast-search` | lib |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -340,3 +341,31 @@ cleared before it ([ADR 0040](docs/en/decisions/0040-regression-bench-as-an-exam
 and release, and different after any change to the tree the search visits. `beast-eval` with its
 default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
 reach the library, so `cargo check -p beast-search` still builds it with the trait only.
+
+## Layer 6: engine
+
+`crates/beast-engine` (`beast_engine`) is the composition root: the one crate that names concrete
+implementations. `Engine` plays `Searcher<ClassicalEval, ClassicalPolicy>` with the default
+weights; `beast-style` will replace the policy
+([ADR 0043](docs/en/decisions/0043-engine-of-the-mvp.md)). `EngineConfig` holds the time policy and
+the hash size; its style and book fields arrive with `beast-style` and the book.
+
+| File in `crates/beast-engine/src/` | What it holds |
+| --- | --- |
+| `lib.rs` | the public API |
+| `engine.rs` | `Engine`, `EngineConfig`, `PositionError` and `SearchHandle` |
+| `time.rs` | `TimePolicy`, `GoRequest`, and the limits of a search for a request |
+| `options.rs` | the options `Hash` and `NodesPerMove`, their bounds, and `OptionError` |
+
+`Engine::go` runs the search on a thread of its own and returns a `SearchHandle`; the searcher
+sits behind a mutex that the thread holds for the whole search, so `set_option` and `new_game` wait
+for it, and `stop` sets the flag the search reads. The search itself stays single-threaded.
+`set_position` is atomic: a FEN or a move that fails leaves the engine without a position, and `go`
+then ends at once without a move, as it does at a mated or stalemated root, so the engine never
+answers with a move of a position the GUI does not have. The search tables carry over from one
+search to the next; `new_game` clears them, and so does `Hash`, which makes a new searcher.
+
+A request's own `depth`, `nodes` or `movetime` limit the search exactly; `infinite` and `ponder`
+search until `stop`; otherwise the time policy decides: 50 ms per move by default, never more than
+a twentieth of the side's own remaining time, or a fixed node count when `NodesPerMove` is above 0
+([ADR 0044](docs/en/decisions/0044-time-policy-and-go-limits.md)).

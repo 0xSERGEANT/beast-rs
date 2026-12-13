@@ -29,6 +29,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "beast-engine"
+version = "0.1.0"
+dependencies = [
+ "beast-core",
+ "beast-eval",
+ "beast-search",
+]
+
+[[package]]
 name = "beast-eval"
 version = "0.1.0"
 dependencies = [
