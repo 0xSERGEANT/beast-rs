@@ -11,6 +11,8 @@ publish.workspace = true
 anyhow.workspace = true
 cargo_metadata.workspace = true
 pulldown-cmark.workspace = true
+# The independent judge of the games of `cargo xtask match` (ADR 0047).
+shakmaty.workspace = true
 
 [lints]
 workspace = true

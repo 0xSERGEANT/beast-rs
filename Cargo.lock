@@ -467,6 +467,7 @@ dependencies = [
  "anyhow",
  "cargo_metadata",
  "pulldown-cmark",
+ "shakmaty",
 ]
 
 [[package]]

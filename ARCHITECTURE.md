@@ -421,3 +421,30 @@ recorded again by copying it.
 | `terminal.txt` | a mated and a stalemated root |
 | `nodes_per_move.txt` | `NodesPerMove` for a `go` without limits, a `go` limit that wins over it, and `Hash`, which clears the tables |
 | `new_game.txt` | tables that carry over between searches, and `ucinewgame`, after which the first search repeats |
+
+## Self-play match
+
+`cargo xtask match` checks that the engine plays whole games under a UCI tournament manager
+without breaking a rule ([ADR 0047](docs/en/decisions/0047-self-play-match-with-fastchess.md)).
+It builds `beast-uci` in release and runs the fastchess executable that `FASTCHESS` names, from
+the workspace root and with relative paths, as two engines, `beast-a` and `beast-b`, for ten
+rounds of two games: each opening of `xtask/data/openings.epd` once with each engine as White, at
+8 s + 0.08 s a move, two games at a time, without adjudication or crash recovery. The PGN goes to
+`target/match/games.pgn`, which the command empties first, since fastchess appends to it.
+
+| File in `xtask/` | What it holds |
+| --- | --- |
+| `data/openings.epd` | ten positions after the main lines of well-known openings, one EPD of four fields per line |
+| `src/self_play.rs` | the command, the arguments of fastchess, the check of the openings, and the check of the series |
+| `src/pgn.rs` | the PGN reader and the judge of one game |
+
+Fastchess exits with 0 even when an engine crashes, stalls or plays an illegal move; such a game
+just ends with a loss. So the verdict comes from the PGN, replayed with `shakmaty`, which shares no
+code with the engine: every move must be legal SAN where it is played, and the final position must
+end the game, by checkmate, stalemate, insufficient material, a hundred half-moves without a
+capture or a pawn move, or a third occurrence of a position (an en passant square counts only when
+a capture there is legal), with the result that ending gives in the `Result` tag and after the
+moves. Every opening must appear in two games with a different White, and no game may start from
+anything else. The unit tests of both files cover the openings against the named lines, every
+ending, an illegal move, a game cut off, a wrong result, and a series with a missing color or a
+foreign opening.
