@@ -398,3 +398,26 @@ session until the running search ends and apply right after its `bestmove`: the 
 they call would otherwise block the session on the searcher, and a `stop` could not arrive. A
 `go` during a search is refused with an `info string`, as is every error; `quit` and the end of
 the input stop the search, print its `bestmove` and end the session.
+
+`crates/beast-uci/tests/sessions.rs` replays the recorded sessions in
+`crates/beast-uci/tests/sessions/`
+([ADR 0046](docs/en/decisions/0046-recorded-session-tests.md)): in each file a line `> text` is
+sent to the engine, the lines `< text` after it are what the engine must print before the next
+line is sent, and empty lines and lines starting with `#` are comments. The runner plays each file
+with a new engine in the same process and, after every line, handles the events of a running
+search until its `bestmove`, so every answer has a fixed place. It removes the values of `time`
+and `nps` from the `info` lines of a search before the comparison; everything else, node counts
+included, must match. It refuses a `go` that is not limited by nodes or depth, its own or that of
+`NodesPerMove`. A failure names the first line whose answer differs and prints the whole session
+as the engine played it, in the same format, so a change that is meant to change the search is
+recorded again by copying it.
+
+| Session in `tests/sessions/` | What it covers |
+| --- | --- |
+| `handshake.txt` | `uci`, `isready`, and the lines that print nothing: `debug`, `register`, unknown text |
+| `startpos.txt` | `ucinewgame`, `startpos` with and without moves, `go depth` and `go nodes` |
+| `fen.txt` | a FEN with moves, and the three repaired FEN forms |
+| `errors.txt` | a bad FEN, an illegal move and `0000`, each followed by `bestmove 0000`; a good `position` after them; refused options |
+| `terminal.txt` | a mated and a stalemated root |
+| `nodes_per_move.txt` | `NodesPerMove` for a `go` without limits, a `go` limit that wins over it, and `Hash`, which clears the tables |
+| `new_game.txt` | tables that carry over between searches, and `ucinewgame`, after which the first search repeats |

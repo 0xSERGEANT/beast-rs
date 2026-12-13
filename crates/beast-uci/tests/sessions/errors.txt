@@ -1,0 +1,26 @@
+# A `position` that fails leaves no position, and `go` answers `bestmove 0000` until a good one.
+> position fen 8/8/8/8/8/8/8/8 w - - 0 1
+< info string invalid FEN: each side must have exactly one king
+> go nodes 100
+< bestmove 0000
+> position startpos moves e2e4 e7e5 e1e3
+< info string move 3 `e1e3`: illegal move
+> go nodes 100
+< bestmove 0000
+> position startpos moves e2e4 0000
+< info string move 2 `0000`: malformed move
+> go depth 1
+< bestmove 0000
+> position startpos moves e2e4
+> go depth 1
+< info depth 1 score cp -9 nodes 27 nps time pv d7d5
+< bestmove d7d5
+# Options that do not exist or values out of bounds are reported.
+> setoption name Threads value 4
+< info string unknown option `Threads`
+> setoption name Hash value 0
+< info string invalid value `0` for option `Hash`
+> setoption name NodesPerMove value lots
+< info string invalid value `lots` for option `NodesPerMove`
+> isready
+< readyok

@@ -1,0 +1,23 @@
+# Positions from a FEN, with moves, and the forms the UCI layer repairs.
+# Kiwipete after 1.O-O hxg2: White must take the pawn that attacks its rook, and the pawn on b4
+# then takes the knight on c3, so White loses a knight for a pawn.
+> position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 moves e1g1 h3g2
+> go depth 2
+< info depth 1 score cp -273 nodes 497 nps time pv f3g2
+< info depth 2 score cp -273 nodes 981 nps time pv f3g2 b4c3
+< bestmove f3g2 ponder b4c3
+# Four fields: the counters become `0 1`.
+> position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - -
+> go depth 1
+< info depth 1 score mate 1 nodes 18 nps time pv a1a8
+< bestmove a1a8
+# Five fields: the fullmove number becomes `1`.
+> position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 7
+> go depth 1
+< info depth 1 score mate 1 nodes 18 nps time pv a1a8
+< bestmove a1a8
+# A fullmove number 0 becomes 1.
+> position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 0
+> go depth 1
+< info depth 1 score mate 1 nodes 18 nps time pv a1a8
+< bestmove a1a8

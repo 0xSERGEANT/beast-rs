@@ -1,0 +1,7 @@
+# A root without a legal move, mated or stalemated, has no move to give.
+> position fen R5k1/5ppp/8/8/8/8/8/6K1 b - - 1 1
+> go depth 3
+< bestmove 0000
+> position fen 7k/5Q2/6K1/8/8/8/8/8 b - - 0 1
+> go nodes 500
+< bestmove 0000
