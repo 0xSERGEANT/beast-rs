@@ -12,10 +12,13 @@ cargo build --release --locked --package beast-uci
 
 The binary is `target/release/beast-uci` (`beast-uci.exe` on Windows). It speaks UCI on stdin and
 stdout, so any UCI GUI can play it, Cute Chess, Arena or BanksiaGUI among them: add it in the
-GUI's list of engines as a UCI engine with this file as the command, and no arguments. It has two
-options: `Hash`, the transposition table in megabytes (1 to 1024, default 16), and
+GUI's list of engines as a UCI engine with this file as the command, and no arguments. It has four
+options: `Hash`, the transposition table in megabytes (1 to 1024, default 16);
 `NodesPerMove`, which searches every move to that many nodes when it is above 0, the
-deterministic mode. With neither the clock nor a limit in `go`, it spends 50 ms on a move, and
+deterministic mode; `Aggression`, the playing style from 0, the classical engine, to 100, the most
+aggressive; and `StyleFile`, the path of a TOML style profile with the six parameters of
+`StyleProfile`, which replaces the level until it is set empty again; the option set last decides
+([ADR 0059](docs/en/decisions/0059-style-options-of-the-engine.md)). With neither the clock nor a limit in `go`, it spends 50 ms on a move, and
 never more than a twentieth of the time it has left
 ([ADR 0044](docs/en/decisions/0044-time-policy-and-go-limits.md)).
 

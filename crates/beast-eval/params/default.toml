@@ -48,6 +48,25 @@ queen = [10, 0]
 shield_first = [10, 0]
 shield_second = [5, 0]
 
+# The attack weights of the engine's own side when the evaluation is told which side that is;
+# equal to the attack weights above, so the classical evaluation stays symmetric (ADR 0057).
+[king_safety.own_attack]
+knight = [8, 0]
+bishop = [5, 0]
+rook = [6, 0]
+queen = [10, 0]
+
+# The initiative terms, each counted for each side (ADR 0055): per knight or bishop off its start
+# square, per file at or next to the enemy king without an own pawn, per own pawn on those files
+# on ranks 4 to 6, and by the number of pieces attacking the enemy king zone, 0, 1, 2, 3, and 4 or
+# more. All 0: the classical engine does not use them, and a style profile writes its own
+# (ADR 0056).
+[initiative]
+development = [0, 0]
+open_lines = [0, 0]
+pawn_storm = [0, 0]
+attackers = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]
+
 # Each table is the value of a piece of White on every square, without the piece value: `mg` for
 # the middlegame and `eg` for the endgame, eight rows from rank 8 down to rank 1, files a to h,
 # as White sees the board. A piece of Black reads the table of its kind mirrored.

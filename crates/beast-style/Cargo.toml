@@ -1,0 +1,27 @@
+[package]
+name = "beast-style"
+description = "Playing style and aggression of the beast-rs engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+beast-core = { path = "../beast-core" }
+# `EvalParams` and its initiative and attack weights, which a profile writes (ADR 0056, ADR 0057).
+beast-eval = { path = "../beast-eval" }
+# `SearchPolicy` and `MoveFacts`, which `StylePolicy` implements and reads.
+beast-search = { path = "../beast-search" }
+# The TOML form of a profile and of the reference initiative weights (ADR 0058).
+serde.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+# The shared proptest configuration and random positions (ADR 0034), for the differential test of
+# the neutral profile.
+beast-core = { path = "../beast-core", features = ["test-support"] }
+proptest.workspace = true
+
+[lints]
+workspace = true

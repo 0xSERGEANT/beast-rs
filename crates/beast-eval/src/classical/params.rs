@@ -34,6 +34,8 @@ pub struct EvalParams {
     pub pawns: PawnParams,
     /// The weights of king safety.
     pub king_safety: KingSafetyParams,
+    /// The weights of the initiative terms, all 0 by default (ADR 0055).
+    pub initiative: InitiativeParams,
 }
 
 impl EvalParams {
@@ -224,11 +226,55 @@ pub struct KingSafetyParams {
     /// Per pawn of the shield two ranks ahead of the king.
     #[serde(with = "pair")]
     pub shield_second: TaperedScore,
+    /// The attack weights of the side that [`ClassicalEval::set_own_side`] names, in place of
+    /// `knight`, `bishop`, `rook` and `queen`; equal to them by default (ADR 0057).
+    ///
+    /// [`ClassicalEval::set_own_side`]: super::ClassicalEval::set_own_side
+    pub own_attack: AttackWeights,
 }
 
 impl KingSafetyParams {
     /// The weight per attacked square of the enemy king zone for a piece of `kind`; zero for
     /// pawns and kings, whose attacks are not counted.
+    #[must_use]
+    pub const fn per_attack(&self, kind: PieceKind) -> TaperedScore {
+        self.attack().per_attack(kind)
+    }
+
+    /// The attack weights `knight`, `bishop`, `rook` and `queen` as one set, the weights of a
+    /// side other than the own side.
+    #[must_use]
+    pub const fn attack(&self) -> AttackWeights {
+        AttackWeights {
+            knight: self.knight,
+            bishop: self.bishop,
+            rook: self.rook,
+            queen: self.queen,
+        }
+    }
+}
+
+/// The weights per square of the enemy king zone that a piece of each kind attacks.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AttackWeights {
+    /// Per square that a knight attacks.
+    #[serde(with = "pair")]
+    pub knight: TaperedScore,
+    /// Per square that a bishop attacks.
+    #[serde(with = "pair")]
+    pub bishop: TaperedScore,
+    /// Per square that a rook attacks.
+    #[serde(with = "pair")]
+    pub rook: TaperedScore,
+    /// Per square that a queen attacks.
+    #[serde(with = "pair")]
+    pub queen: TaperedScore,
+}
+
+impl AttackWeights {
+    /// The weight per attacked square for a piece of `kind`; zero for pawns and kings, whose
+    /// attacks are not counted.
     #[must_use]
     pub const fn per_attack(&self, kind: PieceKind) -> TaperedScore {
         match kind {
@@ -238,6 +284,35 @@ impl KingSafetyParams {
             PieceKind::Queen => self.queen,
             PieceKind::Pawn | PieceKind::King => TaperedScore::ZERO,
         }
+    }
+}
+
+/// The weights of the initiative terms (ADR 0055), each counted for each side. They are all 0 in
+/// the default weights; a style profile writes its own (ADR 0056).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InitiativeParams {
+    /// Per knight or bishop that is not on a start square of its kind.
+    #[serde(with = "pair")]
+    pub development: TaperedScore,
+    /// Per file at or next to the enemy king without a pawn of the side.
+    #[serde(with = "pair")]
+    pub open_lines: TaperedScore,
+    /// Per pawn of the side on those files, on ranks 4 to 6 counted from its own side.
+    #[serde(with = "pair")]
+    pub pawn_storm: TaperedScore,
+    /// By the number of knights, bishops, rooks and queens of the side that attack the enemy king
+    /// zone: 0, 1, 2, 3, and 4 or more.
+    #[serde(with = "pairs")]
+    pub attackers: [TaperedScore; 5],
+}
+
+impl InitiativeParams {
+    /// The weight for `count` pieces that attack the enemy king zone; 4 and more share the last.
+    #[must_use]
+    pub const fn per_attackers(&self, count: usize) -> TaperedScore {
+        let last = self.attackers.len() - 1;
+        self.attackers[if count < last { count } else { last }]
     }
 }
 
@@ -475,6 +550,33 @@ mod tests {
         }
     }
 
+    /// By default the own attack weights are the attack weights, every initiative weight is 0,
+    /// and four or more attackers share the last weight.
+    #[test]
+    fn default_initiative_and_own_attack() {
+        let params = EvalParams::default();
+        assert_eq!(params.king_safety.own_attack, params.king_safety.attack());
+        let initiative = &params.initiative;
+        let weights = [
+            initiative.development,
+            initiative.open_lines,
+            initiative.pawn_storm,
+        ];
+        assert!(
+            weights
+                .into_iter()
+                .chain(initiative.attackers)
+                .all(|weight| weight == TaperedScore::ZERO)
+        );
+        let counted = InitiativeParams {
+            attackers: [0, 1, 2, 3, 4].map(|n| TaperedScore::new(n, -n)),
+            ..initiative.clone()
+        };
+        for (count, n) in [(0, 0), (1, 1), (3, 3), (4, 4), (5, 4), (16, 4)] {
+            assert_eq!(counted.per_attackers(count), TaperedScore::new(n, -n));
+        }
+    }
+
     /// Written weights read back as the same weights.
     #[test]
     fn written_weights_read_back() {
@@ -483,6 +585,9 @@ mod tests {
         changed.tempo = TaperedScore::new(-3, 7);
         changed.psqt.queen = changed.psqt.rook.clone();
         changed.pawns.passed[5] = TaperedScore::new(1, -1);
+        changed.king_safety.own_attack.queen = TaperedScore::new(20, 1);
+        changed.initiative.open_lines = TaperedScore::new(9, -2);
+        changed.initiative.attackers[4] = TaperedScore::new(40, 3);
         for params in [params, changed] {
             assert_eq!(EvalParams::from_toml(&params.to_toml()).ok(), Some(params));
         }
@@ -496,6 +601,11 @@ mod tests {
             DEFAULT.replace("[material]\n", "[material]\nking = [0, 0]\n"),
             DEFAULT.replace("[psqt.rook]\n", "[psqt.rook]\nmid = 0\n"),
             DEFAULT.replace("[pawns]\n", "[pawns]\nbackward = [0, 0]\n"),
+            DEFAULT.replace("[initiative]\n", "[initiative]\nspace = [0, 0]\n"),
+            DEFAULT.replace(
+                "[king_safety.own_attack]\n",
+                "[king_safety.own_attack]\npawn = [0, 0]\n",
+            ),
             format!("{DEFAULT}\n[psqt.archbishop]\nmg = []\n"),
         ];
         for text in texts {
@@ -512,6 +622,9 @@ mod tests {
             DEFAULT.replace("[psqt.king]", "[psqt.unused]"),
             DEFAULT.replace("shield_second = [5, 0]\n", ""),
             DEFAULT.replace("[mobility]", "[unused]"),
+            DEFAULT.replace("[initiative]", "[unused]"),
+            DEFAULT.replace("pawn_storm = [0, 0]\n", ""),
+            DEFAULT.replace("[king_safety.own_attack]", "[king_safety.unused]"),
         ];
         for text in texts {
             assert_ne!(text, DEFAULT);
@@ -531,6 +644,14 @@ mod tests {
             DEFAULT.replace("passed = [[0, 5], ", "passed = ["),
             DEFAULT.replace("[50, 100]]", "[50, 100], [80, 150]]"),
             DEFAULT.replace("[50, 100]]", "[50, 100, 0]]"),
+            DEFAULT.replace(
+                "attackers = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]",
+                "attackers = [[0, 0], [0, 0], [0, 0], [0, 0]]",
+            ),
+            DEFAULT.replace(
+                "attackers = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]",
+                "attackers = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]",
+            ),
             DEFAULT.replacen("    [   0,    0,", "    [   0,    0,    0,", 1),
             DEFAULT.replacen("    [   0,    0,    0,", "    [   0,    0,", 1),
             DEFAULT.replacen(

@@ -5,6 +5,8 @@
 < id author the beast-rs authors
 < option name Hash type spin default 16 min 1 max 1024
 < option name NodesPerMove type spin default 0 min 0 max 1000000000
+< option name Aggression type spin default 0 min 0 max 100
+< option name StyleFile type string default <empty>
 < uciok
 > isready
 < readyok

@@ -22,13 +22,21 @@ pub enum Term {
     KingAttack,
     /// The pawn shield in front of the own king.
     PawnShield,
+    /// The knights and bishops off their start squares.
+    Development,
+    /// The files at and next to the enemy king without an own pawn.
+    OpenLines,
+    /// The own pawns advancing on those files.
+    PawnStorm,
+    /// The number of pieces attacking the enemy king zone.
+    Attackers,
     /// The bonus for the side to move.
     Tempo,
 }
 
 impl Term {
     /// Every term, in the order of the discriminants.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
         Self::Material,
         Self::Psqt,
         Self::Mobility,
@@ -37,6 +45,10 @@ impl Term {
         Self::PassedPawns,
         Self::KingAttack,
         Self::PawnShield,
+        Self::Development,
+        Self::OpenLines,
+        Self::PawnStorm,
+        Self::Attackers,
         Self::Tempo,
     ];
 }

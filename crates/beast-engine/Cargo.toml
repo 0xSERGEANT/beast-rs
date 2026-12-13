@@ -11,6 +11,7 @@ publish.workspace = true
 beast-core = { path = "../beast-core" }
 beast-eval = { path = "../beast-eval" }
 beast-search = { path = "../beast-search" }
+beast-style = { path = "../beast-style" }
 
 [lints]
 workspace = true

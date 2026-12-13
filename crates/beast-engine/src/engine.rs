@@ -7,30 +7,37 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
+use std::path::Path;
+
 use beast_core::position::{FenError, MoveParseError, Position};
 use beast_core::types::{Depth, Score};
 use beast_eval::{ClassicalEval, EvalParams};
-use beast_search::{ClassicalPolicy, SearchObserver, SearchResult, Searcher};
+use beast_search::{SearchObserver, SearchResult, Searcher};
+use beast_style::{StylePolicy, StyleProfile};
 
 use crate::options::{self, Change, OptionError};
 use crate::time::{self, GoRequest, TimePolicy};
 
-/// The searcher the engine plays with: the classical evaluation and policy.
-type ClassicalSearcher = Searcher<ClassicalEval, ClassicalPolicy>;
+/// The searcher the engine plays with: the classical evaluation under the weights of a profile,
+/// and the policy of that profile.
+type StyleSearcher = Searcher<ClassicalEval, StylePolicy>;
 
 /// How an engine is set up before any option.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub struct EngineConfig {
+    /// The style the engine starts with, until `Aggression` or `StyleFile` sets another.
+    pub style: StyleProfile,
     /// The limits of a search that the `go` request leaves to the engine.
     pub time: TimePolicy,
     /// The size of the transposition table, in megabytes.
     pub hash_mb: usize,
 }
 
-/// 50 ms per move and a transposition table of 16 MB.
+/// The classical engine: the neutral style, 50 ms per move and a transposition table of 16 MB.
 impl Default for EngineConfig {
     fn default() -> Self {
         Self {
+            style: StyleProfile::NEUTRAL,
             time: TimePolicy::default(),
             // Invariant: the default of `Hash` is 16, which fits in any `usize`.
             hash_mb: usize::try_from(options::HASH.default).expect("16 fits in a usize"),
@@ -109,36 +116,79 @@ pub struct Engine {
     position: Option<Position>,
     /// The nodes per move of the option `NodesPerMove`, 0 for none.
     nodes_per_move: u64,
+    /// The size of the transposition table, in megabytes, of the option `Hash`.
+    hash_mb: usize,
+    /// The level of the option `Aggression`, 0 to 100.
+    aggression: u8,
+    /// The style the engine plays with.
+    style: StyleProfile,
     /// The searcher, locked by the search thread while it searches.
-    searcher: Arc<Mutex<ClassicalSearcher>>,
+    searcher: Arc<Mutex<StyleSearcher>>,
     /// Set to stop the running search.
     stop: Arc<AtomicBool>,
 }
 
 impl Engine {
     /// An engine set up by `cfg`, with the start position.
+    ///
+    /// # Panics
+    ///
+    /// Never: the default of `Aggression` is 0, which fits in a `u8`.
     #[must_use]
     pub fn new(cfg: EngineConfig) -> Self {
         Self {
             config: cfg,
             position: Some(Position::startpos()),
             nodes_per_move: options::NODES_PER_MOVE.default,
-            searcher: Arc::new(Mutex::new(searcher(cfg.hash_mb))),
+            hash_mb: cfg.hash_mb,
+            // Invariant: the default of `Aggression` is 0, which fits in a `u8`.
+            aggression: u8::try_from(options::AGGRESSION.default).expect("0 fits in a u8"),
+            style: cfg.style,
+            searcher: Arc::new(Mutex::new(searcher(cfg.hash_mb, &cfg.style))),
             stop: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    /// Sets the option `name` to `value`; waits for a running search.
+    /// Sets the option `name` to `value`; waits for a running search. `Aggression` sets the
+    /// profile of its level and `StyleFile` the profile of its file, or that of the level when
+    /// empty; the option set last decides, and a new profile clears the tables (ADR 0059).
     ///
     /// # Errors
     ///
-    /// [`OptionError`] if no option has the name or the value is outside its bounds.
+    /// [`OptionError`] if no option has the name, the value is outside its bounds, or the style
+    /// file cannot be read or is not a valid profile; the engine then stays as it was.
     pub fn set_option(&mut self, name: &str, value: &str) -> Result<(), OptionError> {
         match options::parse(name, value)? {
-            Change::Hash(megabytes) => *self.lock() = searcher(megabytes),
+            Change::Hash(megabytes) => {
+                self.hash_mb = megabytes;
+                *self.lock() = searcher(megabytes, &self.style);
+            }
             Change::NodesPerMove(nodes) => self.nodes_per_move = nodes,
+            Change::Aggression(level) => {
+                self.aggression = level;
+                self.set_style(self.leveled());
+            }
+            Change::StyleFile(None) => self.set_style(self.leveled()),
+            Change::StyleFile(Some(path)) => self.set_style(read_style(&path)?),
         }
         Ok(())
+    }
+
+    /// The style the engine plays with.
+    #[must_use]
+    pub const fn style(&self) -> &StyleProfile {
+        &self.style
+    }
+
+    /// The profile of the level of `Aggression`.
+    fn leveled(&self) -> StyleProfile {
+        StyleProfile::at_level(f32::from(self.aggression) / 100.0)
+    }
+
+    /// Plays with `style` from now on: a searcher of its weights and policy, with empty tables.
+    fn set_style(&mut self, style: StyleProfile) {
+        self.style = style;
+        *self.lock() = searcher(self.hash_mb, &style);
     }
 
     /// Prepares for a new game: the search tables are cleared, so a search repeats exactly what
@@ -191,6 +241,8 @@ impl Engine {
                 return no_move();
             };
             let mut searcher = searcher.lock().unwrap_or_else(PoisonError::into_inner);
+            // The side to move at the root is the engine's own side (ADR 0057).
+            searcher.eval_mut().set_own_side(Some(pos.side_to_move()));
             searcher.search(&mut pos, &limits, &stop, obs.as_mut())
         }))
     }
@@ -211,18 +263,39 @@ impl Engine {
 
     /// The searcher, once no search holds it. A search that panicked leaves it as it was, which
     /// is still a valid searcher.
-    fn lock(&self) -> MutexGuard<'_, ClassicalSearcher> {
+    fn lock(&self) -> MutexGuard<'_, StyleSearcher> {
         self.searcher.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// A searcher with a transposition table of `megabytes`.
-fn searcher(megabytes: usize) -> ClassicalSearcher {
+/// A searcher of `style`, the default weights changed by the profile and its policy, with a
+/// transposition table of `megabytes`.
+fn searcher(megabytes: usize, style: &StyleProfile) -> StyleSearcher {
     Searcher::new(
-        ClassicalEval::new(EvalParams::default()),
-        ClassicalPolicy,
+        ClassicalEval::new(style.eval_params(&EvalParams::default())),
+        StylePolicy::new(*style),
         megabytes,
     )
+}
+
+/// The profile of the file `path`.
+///
+/// # Errors
+///
+/// [`OptionError::StyleFile`] with the kind of the I/O error, which reads the same on every
+/// system, or the error of the profile on one line, since the GUI reads it as one `info string`.
+fn read_style(path: &Path) -> Result<StyleProfile, OptionError> {
+    let refused = |reason: &str| OptionError::StyleFile {
+        path: path.display().to_string(),
+        reason: reason
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
+    let text = std::fs::read_to_string(path).map_err(|error| refused(&error.kind().to_string()))?;
+    StyleProfile::from_toml(&text).map_err(|error| refused(&error.to_string()))
 }
 
 /// The result of a search without a position: no move, nothing searched.
@@ -241,7 +314,9 @@ fn no_move() -> SearchResult {
 mod tests {
     use std::time::Duration;
 
+    use beast_core::types::Color;
     use beast_search::IterationInfo;
+    use beast_style::Component;
 
     use super::*;
 
@@ -415,6 +490,172 @@ mod tests {
         assert!(search(&mut engine, depth).best.is_some());
         assert!(engine.set_option("Hash", "0").is_err());
         assert!(engine.set_option("Style", "1").is_err());
+    }
+
+    /// The path of the test profile `name` in `tests/styles/`.
+    fn style_file(name: &str) -> String {
+        format!("{}/tests/styles/{name}", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    /// A search to depth 5 of a middlegame position.
+    fn middlegame(engine: &mut Engine) -> SearchResult {
+        let fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+        assert_eq!(engine.set_position(Some(fen), &[]), Ok(()));
+        search(
+            engine,
+            GoRequest {
+                depth: Some(Depth::new(5)),
+                ..GoRequest::default()
+            },
+        )
+    }
+
+    /// The engine starts with the style of its configuration, neutral by default.
+    #[test]
+    fn starts_with_the_configured_style() {
+        assert_eq!(engine().style(), &StyleProfile::NEUTRAL);
+        let max = Engine::new(EngineConfig {
+            style: StyleProfile::MAX,
+            ..EngineConfig::default()
+        });
+        assert_eq!(max.style(), &StyleProfile::MAX);
+        assert_eq!(
+            max.lock().eval_mut().params(),
+            &StyleProfile::MAX.eval_params(&EvalParams::default())
+        );
+    }
+
+    /// A profile that changes only the search plays with its policy: the evaluation is the
+    /// classical one, yet the search differs from the neutral search.
+    #[test]
+    fn style_reaches_the_search() {
+        let neutral = middlegame(&mut engine());
+        let only_search = StyleProfile::only(Component::KingThreatLmrRelief, 1.0);
+        assert_eq!(
+            only_search.eval_params(&EvalParams::default()),
+            EvalParams::default()
+        );
+        let mut relieved = Engine::new(EngineConfig {
+            style: only_search,
+            ..EngineConfig::default()
+        });
+        assert_ne!(middlegame(&mut relieved), neutral);
+    }
+
+    /// `Hash` keeps the style: the new searcher plays the profile set before it.
+    #[test]
+    fn hash_keeps_the_style() {
+        let mut engine = engine();
+        assert_eq!(engine.set_option("Aggression", "100"), Ok(()));
+        let first = middlegame(&mut engine);
+        assert_eq!(engine.set_option("Hash", "16"), Ok(()));
+        assert_eq!(engine.style(), &StyleProfile::MAX);
+        assert_eq!(middlegame(&mut engine), first);
+    }
+
+    /// `Aggression` sets the profile of its level with empty tables: a search after it repeats
+    /// that of a new engine of that profile, and level 0 is the neutral engine again.
+    #[test]
+    fn aggression_sets_the_level() {
+        let mut engine = engine();
+        let neutral = middlegame(&mut engine);
+        assert_eq!(engine.set_option("Aggression", "100"), Ok(()));
+        assert_eq!(engine.style(), &StyleProfile::MAX);
+        let aggressive = middlegame(&mut engine);
+        let mut max = Engine::new(EngineConfig {
+            style: StyleProfile::MAX,
+            ..EngineConfig::default()
+        });
+        assert_eq!(middlegame(&mut max), aggressive);
+        assert_ne!(aggressive.nodes, neutral.nodes);
+        assert_eq!(engine.set_option("Aggression", "25"), Ok(()));
+        assert_eq!(engine.style(), &StyleProfile::at_level(0.25));
+        assert_eq!(engine.set_option("Aggression", "0"), Ok(()));
+        assert_eq!(engine.style(), &StyleProfile::NEUTRAL);
+        assert_eq!(middlegame(&mut engine), neutral);
+        assert!(engine.set_option("Aggression", "101").is_err());
+        assert_eq!(engine.style(), &StyleProfile::NEUTRAL);
+    }
+
+    /// `StyleFile` sets the profile of its file with empty tables, the option set last decides,
+    /// and an empty file name goes back to the level of `Aggression`.
+    #[test]
+    fn style_file_sets_the_profile() {
+        let mut engine = engine();
+        assert_eq!(engine.set_option("Aggression", "50"), Ok(()));
+        let half = middlegame(&mut engine);
+        assert_eq!(
+            engine.set_option("StyleFile", &style_file("max.toml")),
+            Ok(())
+        );
+        assert_eq!(engine.style(), &StyleProfile::MAX);
+        let mut max = Engine::new(EngineConfig {
+            style: StyleProfile::MAX,
+            ..EngineConfig::default()
+        });
+        assert_eq!(middlegame(&mut engine), middlegame(&mut max));
+        for empty in ["", "<empty>"] {
+            assert_eq!(engine.set_option("StyleFile", empty), Ok(()));
+            assert_eq!(engine.style(), &StyleProfile::at_level(0.5));
+        }
+        assert_eq!(middlegame(&mut engine), half);
+        assert_eq!(
+            engine.set_option("StyleFile", &style_file("max.toml")),
+            Ok(())
+        );
+        assert_eq!(engine.set_option("Aggression", "0"), Ok(()));
+        assert_eq!(engine.style(), &StyleProfile::NEUTRAL);
+    }
+
+    /// A style file that is missing or not a valid profile is refused with the reason, and the
+    /// style and the tables stay as they were.
+    #[test]
+    fn bad_style_files_keep_the_style() {
+        let mut engine = engine();
+        assert_eq!(engine.set_option("Aggression", "100"), Ok(()));
+        let first = middlegame(&mut engine);
+        let second = middlegame(&mut engine);
+        assert_ne!(first.nodes, second.nodes);
+        for (name, reason) in [
+            ("missing.toml", "entity not found".to_owned()),
+            (
+                "negative_scale.toml",
+                "invalid style profile: `king_attack_scale` must not be negative".to_owned(),
+            ),
+        ] {
+            let path = style_file(name);
+            assert_eq!(
+                engine.set_option("StyleFile", &path),
+                Err(OptionError::StyleFile { path, reason })
+            );
+            assert_eq!(engine.style(), &StyleProfile::MAX);
+        }
+        let path = style_file("unknown_key.toml");
+        let Err(OptionError::StyleFile { reason, .. }) = engine.set_option("StyleFile", &path)
+        else {
+            panic!("{path} is accepted");
+        };
+        assert!(reason.starts_with("invalid style profile: "), "{reason}");
+        assert!(reason.contains("aggression"), "{reason}");
+        assert!(!reason.contains('\n'), "{reason}");
+        assert_eq!(engine.style(), &StyleProfile::MAX);
+        // The tables were kept: the third search continues from the second.
+        assert_ne!(middlegame(&mut engine), first);
+        engine.new_game();
+        assert_eq!(middlegame(&mut engine), first);
+    }
+
+    /// Each search makes the side to move at the root the engine's own side.
+    #[test]
+    fn root_side_is_the_own_side() {
+        let mut engine = engine();
+        assert_eq!(engine.lock().eval_mut().own_side(), None);
+        assert_eq!(engine.set_position(None, &["e2e4"]), Ok(()));
+        let _ = search(&mut engine, nodes(100));
+        assert_eq!(engine.lock().eval_mut().own_side(), Some(Color::Black));
+        assert_eq!(engine.set_position(None, &[]), Ok(()));
+        let _ = search(&mut engine, nodes(100));
+        assert_eq!(engine.lock().eval_mut().own_side(), Some(Color::White));
     }
 
     /// The messages name what went wrong.

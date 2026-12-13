@@ -35,6 +35,7 @@ dependencies = [
  "beast-core",
  "beast-eval",
  "beast-search",
+ "beast-style",
 ]
 
 [[package]]
@@ -53,6 +54,18 @@ version = "0.1.0"
 dependencies = [
  "beast-core",
  "beast-eval",
+]
+
+[[package]]
+name = "beast-style"
+version = "0.1.0"
+dependencies = [
+ "beast-core",
+ "beast-eval",
+ "beast-search",
+ "proptest",
+ "serde",
+ "toml",
 ]
 
 [[package]]

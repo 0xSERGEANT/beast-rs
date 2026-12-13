@@ -16,7 +16,8 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-core` | — | lib |
 | `beast-eval` | `beast-core` | lib |
 | `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
-| `beast-engine` | `beast-core`, `beast-eval`, `beast-search` | lib |
+| `beast-style` | `beast-core`, `beast-eval`, `beast-search` | lib |
+| `beast-engine` | `beast-core`, `beast-eval`, `beast-search`, `beast-style` | lib |
 | `beast-uci` | `beast-engine` | lib + bin |
 | `xtask` | — | bin |
 
@@ -243,27 +244,33 @@ reads the position only through the Position API and `SquareSet`.
 | File in `crates/beast-eval/` | What it holds |
 | --- | --- |
 | `src/lib.rs` | the `Evaluator` trait |
-| `src/classical.rs` | `ClassicalEval`: every term for each color, recomputed for every position ([ADR 0008](docs/en/decisions/0008-evaluation-from-scratch.md), [ADR 0011](docs/en/decisions/0011-classical-evaluation-without-nnue.md)), and `evaluate_traced` |
+| `src/classical.rs` | `ClassicalEval`: every term for each color, recomputed for every position ([ADR 0008](docs/en/decisions/0008-evaluation-from-scratch.md), [ADR 0011](docs/en/decisions/0011-classical-evaluation-without-nnue.md)), `evaluate_traced`, and `set_own_side`, the side whose king attack takes the own attack weights ([ADR 0057](docs/en/decisions/0057-own-king-attack-weights.md)) |
 | `src/classical/trace.rs` | `Term` and `EvalTrace`: the contribution of each term for each color, from which the score is computed |
-| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, `MobilityParams`, `PawnParams`, `KingSafetyParams`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
+| `src/classical/params.rs` | `EvalParams`, `MaterialParams`, `PsqtParams`, `SquareTable`, `MobilityParams`, `PawnParams`, `KingSafetyParams`, `AttackWeights`, `InitiativeParams`, their TOML form and `ParamsError` ([ADR 0031](docs/en/decisions/0031-toml-form-of-eval-params.md)) |
 | `src/classical/material.rs` | the piece values and the bishop pair |
 | `src/classical/psqt.rs` | the piece-square tables, read mirrored for Black |
 | `src/classical/mobility.rs` | mobility: the attacked squares of knights, bishops, rooks and queens without own pieces and not attacked by enemy pawns |
 | `src/classical/pawns.rs` | isolated, doubled and passed pawns, the last by rank from the pawn's own side |
-| `src/classical/king_safety.rs` | the attack on the enemy king zone of `Position::king_zone`, counted for the attacker, and the pawn shield one and two ranks ahead of the king |
-| `src/classical/symmetry.rs` | test only: property tests on random positions that a position and its mirror get the same score and every term swaps colors |
+| `src/classical/king_safety.rs` | the attack on the enemy king zone of `Position::king_zone`, counted for the attacker with the attack weights or the own attack weights, and the pawn shield one and two ranks ahead of the king |
+| `src/classical/initiative.rs` | the initiative terms: developed knights and bishops, open files at and next to the enemy king, own pawns storming them on ranks 4 to 6, and the number of pieces attacking the enemy king zone ([ADR 0055](docs/en/decisions/0055-initiative-terms.md)) |
+| `src/classical/symmetry.rs` | test only: property tests on random positions that a position and its mirror get the same score and every term swaps colors, under initiative weights other than 0 and with the own side swapped too, and that equal own attack weights keep the evaluation symmetric |
 | `src/classical/relations.rs` | test only: the signs of the weights and of each term, and relations between terms on chosen positions |
-| `params/default.toml` | the default weights: PeSTO's piece values and tables, and weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)) |
+| `params/default.toml` | the default weights: PeSTO's piece values and tables, weights chosen by hand for the other terms ([ADR 0032](docs/en/decisions/0032-source-of-the-initial-weights.md)), own attack weights equal to the attack weights, and initiative weights of 0 |
 
 The terms follow [ADR 0033](docs/en/decisions/0033-definitions-of-the-evaluation-terms.md):
 material, piece-square tables, mobility, isolated, doubled and passed pawns, the attack on the
-king zone, the pawn shield and tempo, each a `TaperedScore` per color and a `Term` of its own in
-the trace. `EvalTrace::score`
+king zone, the pawn shield and tempo, and [ADR 0055](docs/en/decisions/0055-initiative-terms.md):
+development, open lines, pawn storm and attackers, each a `TaperedScore` per color and a `Term`
+of its own in the trace. The initiative weights are 0 by default, so the classical engine does
+not use them; a style profile writes its own. With an own side set, the attack of that side
+takes `KingSafetyParams::own_attack` and the evaluation is no longer symmetric between the
+colors; without one, or with own attack weights equal to the attack weights, it is. `EvalTrace::score`
 takes White minus Black, blends it by `Position::game_phase` and negates it when Black is to move,
 and `evaluate_traced` returns that score with the trace, so the two cannot disagree.
 
 In TOML a weight is `[mg, eg]`, the passed pawn bonus a list of six such pairs for ranks 2 to 7,
-and a piece-square table is two boards, `mg` and `eg`, of eight rows
+the attackers weight a list of five such pairs for 0 to 4 or more attackers, the own attack
+weights a table `[king_safety.own_attack]` of the four piece kinds, and a piece-square table is two boards, `mg` and `eg`, of eight rows
 from rank 8 down to rank 1, as White sees the board. Every structure rejects unknown keys and
 requires every key, and a list of the wrong length is an error rather than cut short.
 `EvalParams::default()` parses `params/default.toml`, which `include_str!` builds into the crate.
@@ -388,20 +395,65 @@ its commit message. `beast-eval` with its
 default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
 reach the library, so `cargo check -p beast-search` still builds it with the trait only.
 
+## Layer 5: style
+
+`crates/beast-style` (`beast_style`) turns a `StyleProfile` into the two things the layers below
+take, so that neither the evaluation nor the search knows what aggression is: the weights of
+`ClassicalEval`, `StyleProfile::eval_params`, and `StylePolicy`, a `SearchPolicy`.
+`StyleProfile::NEUTRAL` gives the default weights and the decisions of `ClassicalPolicy`;
+`at_level` moves from it toward `MAX` on one axis, and `only` turns on one parameter for ablation
+([ADR 0058](docs/en/decisions/0058-style-profile-format-and-levels.md)). The values of `MAX` and the
+reference initiative weights are temporary until the experiments calibrate them.
+
+| File in `crates/beast-style/` | What it holds |
+| --- | --- |
+| `src/lib.rs` | the public API |
+| `src/profile.rs` | `StyleProfile`, `NEUTRAL`, `MAX`, `at_level`, `only`, `Component`, `eval_params`, the TOML form of a profile and `ProfileError` |
+| `src/policy.rs` | `StylePolicy`, the search decisions of a profile |
+| `params/initiative.toml` | the reference initiative weights, those at `initiative_weight` 1.0, chosen by hand ([ADR 0056](docs/en/decisions/0056-reference-initiative-weights.md)) |
+| `tests/neutral.rs` | the differential test of the neutral profile: the searcher of `StylePolicy(NEUTRAL)` with the weights of `eval_params` and its own side set, as the engine builds it, against `ClassicalPolicy` with the default weights |
+
+Where each parameter acts:
+
+| Parameter | Where it acts | How |
+| --- | --- | --- |
+| `initiative_weight` | evaluation, `eval_params` | the initiative weights become the reference weights times the parameter, rounded |
+| `king_attack_scale` | evaluation, `eval_params` | `KingSafetyParams::own_attack` becomes the attack weights times the parameter, rounded; it weighs only the attack of the side that `ClassicalEval::set_own_side` names, so the attack weights of the other side and the pawn shield, the engine's defense, stay as they are ([ADR 0057](docs/en/decisions/0057-own-king-attack-weights.md)) |
+| `sacrifice_see_margin` | search, `qsearch_see_threshold` | `-margin` for a capture that hits the king zone, 0 for any other |
+| `king_threat_lmr_relief` | search, `lmr_adjustment` | `-relief` for a move that hits the king zone, 0 for any other |
+| `king_threat_no_futility` | search, `allow_futility` | `false` for a move that hits the king zone when set |
+| `contempt` | search, `draw_score` | `-contempt` for the engine's side, the side to move at the root |
+
+The differential test searches sixteen positions, the twelve of the regression bench and four
+more, to 10 000 nodes each, one after another with the tables carried over and then a second time
+with warm tables, and 64 random positions of `beast_core::test_support` to 2 000 nodes with new
+searchers. Every iteration, its depth, score, nodes and principal variation, and the result, the
+move, score and nodes, must be equal, so every difference in the experiments comes from the
+profile. Since the static exchange counts in the piece values of `PieceKind::value_hint`, multiples
+of 100, a `sacrifice_see_margin` below 100 changes nothing.
+
+`allow_null_move` stays at its default for every profile. A profile in TOML is one table of the six
+keys; every key is required, an unknown key is an error, and so are a number that is not finite and
+a negative value of any parameter but `contempt`.
+
 ## Layer 6: engine
 
 `crates/beast-engine` (`beast_engine`) is the composition root: the one crate that names concrete
-implementations. `Engine` plays `Searcher<ClassicalEval, ClassicalPolicy>` with the default
-weights; `beast-style` will replace the policy
-([ADR 0043](docs/en/decisions/0043-engine-of-the-mvp.md)). `EngineConfig` holds the time policy and
-the hash size; its style and book fields arrive with `beast-style` and the book.
+implementations. `Engine` plays `Searcher<ClassicalEval, StylePolicy>`: the default weights
+changed by `StyleProfile::eval_params` of its style, and the `StylePolicy` of the same profile
+([ADR 0043](docs/en/decisions/0043-engine-of-the-mvp.md)). `EngineConfig` holds the starting style,
+`StyleProfile::NEUTRAL` by default, which is the classical engine, the time policy and the hash
+size; its book field arrives with the book. Before each search the engine makes the side to move
+at the root the own side of the evaluation through `Searcher::eval_mut`, so that
+`king_attack_scale` weighs only its attack
+([ADR 0057](docs/en/decisions/0057-own-king-attack-weights.md)).
 
 | File in `crates/beast-engine/src/` | What it holds |
 | --- | --- |
 | `lib.rs` | the public API |
 | `engine.rs` | `Engine`, `EngineConfig`, `PositionError` and `SearchHandle` |
 | `time.rs` | `TimePolicy`, `GoRequest`, and the limits of a search for a request |
-| `options.rs` | the options `Hash` and `NodesPerMove`, their bounds, and `OptionError` |
+| `options.rs` | the `spin` options `Hash`, `NodesPerMove` and `Aggression`, their bounds, the `string` option `StyleFile`, and `OptionError` |
 
 `Engine::go` runs the search on a thread of its own and returns a `SearchHandle`; the searcher
 sits behind a mutex that the thread holds for the whole search, so `set_option` and `new_game` wait
@@ -409,7 +461,16 @@ for it, and `stop` sets the flag the search reads. The search itself stays singl
 `set_position` is atomic: a FEN or a move that fails leaves the engine without a position, and `go`
 then ends at once without a move, as it does at a mated or stalemated root, so the engine never
 answers with a move of a position the GUI does not have. The search tables carry over from one
-search to the next; `new_game` clears them, and so does `Hash`, which makes a new searcher.
+search to the next; `new_game` clears them, and so does `Hash`, which makes a new searcher of the
+same style.
+
+`Aggression` (0 to 100) sets the profile `StyleProfile::at_level(value / 100)`, and `StyleFile` the
+profile read from its file, or that of the current `Aggression` when it is set empty or to
+`<empty>`; the option set last decides. A new profile makes a new searcher, so the tables are
+cleared. A style file that cannot be read or is not a valid profile is refused with the kind of
+the I/O error or the error of the profile on one line, and the style and the tables stay as they
+were ([ADR 0059](docs/en/decisions/0059-style-options-of-the-engine.md)). `tests/styles/` holds the
+profiles of these tests.
 
 A request's own `depth`, `nodes` or `movetime` limit the search exactly; `infinite` and `ponder`
 search until `stop`; otherwise the time policy decides: 50 ms per move by default, never more than
@@ -465,7 +526,11 @@ recorded again by copying it.
 | `terminal.txt` | a mated and a stalemated root |
 | `nodes_per_move.txt` | `NodesPerMove` for a `go` without limits, a `go` limit that wins over it, and `Hash`, which clears the tables |
 | `new_game.txt` | tables that carry over between searches, and `ucinewgame`, after which the first search repeats |
+| `style.txt` | `Aggression`, a missing and an invalid `StyleFile`, the file of `MAX`, which repeats the search of `Aggression` 100, and `<empty>`, which goes back to the level |
 
+`uci` lists the four options in their order, a `string` option with an empty default as
+`default <empty>`. `tests/styles/` holds the profiles that `style.txt` reads, by a path relative to
+the crate, where `cargo test` runs.
 ## Self-play match
 
 `cargo xtask match` checks that the engine plays whole games under a UCI tournament manager
