@@ -17,5 +17,11 @@ beast-search = { path = "../beast-search" }
 serde.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+# The shared proptest configuration and random positions (ADR 0034), for the differential test of
+# the neutral profile.
+beast-core = { path = "../beast-core", features = ["test-support"] }
+proptest.workspace = true
+
 [lints]
 workspace = true

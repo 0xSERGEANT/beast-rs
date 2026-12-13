@@ -63,6 +63,7 @@ dependencies = [
  "beast-core",
  "beast-eval",
  "beast-search",
+ "proptest",
  "serde",
  "toml",
 ]

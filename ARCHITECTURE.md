@@ -411,6 +411,7 @@ reference initiative weights are temporary until the experiments calibrate them.
 | `src/profile.rs` | `StyleProfile`, `NEUTRAL`, `MAX`, `at_level`, `only`, `Component`, `eval_params`, the TOML form of a profile and `ProfileError` |
 | `src/policy.rs` | `StylePolicy`, the search decisions of a profile |
 | `params/initiative.toml` | the reference initiative weights, those at `initiative_weight` 1.0, chosen by hand ([ADR 0056](docs/en/decisions/0056-reference-initiative-weights.md)) |
+| `tests/neutral.rs` | the differential test of the neutral profile: the searcher of `StylePolicy(NEUTRAL)` with the weights of `eval_params` and its own side set, as the engine builds it, against `ClassicalPolicy` with the default weights |
 
 Where each parameter acts:
 
@@ -422,6 +423,14 @@ Where each parameter acts:
 | `king_threat_lmr_relief` | search, `lmr_adjustment` | `-relief` for a move that hits the king zone, 0 for any other |
 | `king_threat_no_futility` | search, `allow_futility` | `false` for a move that hits the king zone when set |
 | `contempt` | search, `draw_score` | `-contempt` for the engine's side, the side to move at the root |
+
+The differential test searches sixteen positions, the twelve of the regression bench and four
+more, to 10 000 nodes each, one after another with the tables carried over and then a second time
+with warm tables, and 64 random positions of `beast_core::test_support` to 2 000 nodes with new
+searchers. Every iteration, its depth, score, nodes and principal variation, and the result, the
+move, score and nodes, must be equal, so every difference in the experiments comes from the
+profile. Since the static exchange counts in the piece values of `PieceKind::value_hint`, multiples
+of 100, a `sacrifice_see_margin` below 100 changes nothing.
 
 `allow_null_move` stays at its default for every profile. A profile in TOML is one table of the six
 keys; every key is required, an unknown key is an error, and so are a number that is not finite and
