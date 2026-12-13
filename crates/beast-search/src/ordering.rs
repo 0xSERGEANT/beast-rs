@@ -163,7 +163,7 @@ impl MovePicker {
 
 /// The MVV-LVA key of the capture `mv`, larger first: the material gained, the captured piece and
 /// a promoted one, then the lighter capturing piece.
-fn mvv_lva(pos: &Position, mv: Move) -> (i32, Reverse<i32>) {
+pub(crate) fn mvv_lva(pos: &Position, mv: Move) -> (i32, Reverse<i32>) {
     let captured = pos.captured_piece(mv).map_or(0, PieceKind::value_hint);
     let promoted = mv.promotion().map_or(0, PieceKind::value_hint);
     let attacker = pos

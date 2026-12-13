@@ -353,6 +353,15 @@ mod tests {
         assert!(full < single, "{full} against {single}");
     }
 
+    /// The quiescence search sees past the horizon: at depth 1 the queen does not take a pawn
+    /// that another pawn defends.
+    #[test]
+    fn no_capture_into_a_recapture() {
+        let (result, _) = search("4k3/8/2p5/3p4/8/8/8/3QK3 w - - 0 1", depth(1));
+        assert_ne!(result.best.map(Move::to_uci).as_deref(), Some("d1d5"));
+        assert_eq!(result.score, Score::cp(700));
+    }
+
     /// The material evaluation wins a hanging queen.
     #[test]
     fn takes_a_hanging_queen() {

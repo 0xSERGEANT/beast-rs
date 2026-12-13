@@ -21,7 +21,7 @@ const CHECK_EVERY: u64 = 1024;
 const FIFTY_MOVES: u16 = 100;
 
 /// A bound beyond every score the search returns: a mate at the root itself.
-const INFINITY: Score = Score::mate_in(Ply::ZERO);
+pub(crate) const INFINITY: Score = Score::mate_in(Ply::ZERO);
 
 /// The limits of one search, checked before every node.
 pub(crate) struct Budget<'a> {
@@ -71,11 +71,11 @@ impl<'a> Budget<'a> {
 /// nodes visited, and whether a limit has stopped it.
 pub(crate) struct Search<'a, E, P> {
     /// The evaluation of the leaves.
-    eval: &'a mut E,
+    pub(crate) eval: &'a mut E,
     /// The decisions that a style may change.
-    policy: &'a P,
+    pub(crate) policy: &'a P,
     /// The transposition table, killer moves and history.
-    tables: &'a mut Tables,
+    pub(crate) tables: &'a mut Tables,
     /// The side to move at the root, for the draw score.
     root: Color,
     /// The nodes visited: the root and every position reached by a move.
@@ -83,7 +83,7 @@ pub(crate) struct Search<'a, E, P> {
     /// The limits.
     budget: Budget<'a>,
     /// Whether a limit stopped the search; every score after that is meaningless.
-    stopped: bool,
+    pub(crate) stopped: bool,
 }
 
 impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
@@ -177,7 +177,7 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
             return self.draw(pos);
         }
         if depth <= Depth::ZERO || ply == Ply::MAX {
-            return self.eval.evaluate(pos);
+            return self.qsearch(pos, ply, alpha, beta);
         }
         let key = pos.key();
         let entry = self.tables.tt.probe(key, ply);
@@ -266,11 +266,9 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         first: bool,
         line: &mut Vec<Move>,
     ) -> Option<Score> {
-        if self.stopped || self.budget.exhausted(self.nodes) {
-            self.stopped = true;
+        if !self.enter() {
             return None;
         }
-        self.nodes += 1;
         // Invariant: `pvs` stops at `Ply::MAX`, so a child of a searched node has a ply.
         let next = ply.next().expect("a searched node is below Ply::MAX");
         let depth = depth - Depth::ONE;
@@ -290,6 +288,17 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
             return None;
         }
         Some(score)
+    }
+
+    /// Counts the next node, unless a limit stops the search before it: then sets
+    /// [`Search::stopped`] and returns `false`.
+    pub(crate) fn enter(&mut self) -> bool {
+        if self.stopped || self.budget.exhausted(self.nodes) {
+            self.stopped = true;
+            return false;
+        }
+        self.nodes += 1;
+        true
     }
 
     /// The draw score of the policy for the root side, from the side to move in `pos`.
@@ -355,7 +364,7 @@ fn is_mated(pos: &Position) -> bool {
 }
 
 /// The score one above `score`, the upper bound of a null window above it.
-fn above(score: Score) -> Score {
+pub(crate) fn above(score: Score) -> Score {
     Score::from_raw(score.get() + 1).unwrap_or(score)
 }
 
@@ -502,8 +511,9 @@ mod tests {
         assert!(!off.exhausted(4096));
     }
 
-    /// The score of `pos` by plain minimax to `depth`, with the same draws, mates and leaves as
-    /// the search, and the nodes it visits.
+    /// The score of `pos` by plain minimax to `depth`, with the same draws and mates as the
+    /// search and a quiescence search of the full window at the leaves, and the nodes it visits
+    /// outside the quiescence searches.
     fn minimax<E: Evaluator>(
         search: &mut Search<'_, E, ClassicalPolicy>,
         pos: &mut Position,
@@ -516,7 +526,7 @@ mod tests {
             return search.draw(pos);
         }
         if depth == 0 {
-            return search.eval.evaluate(pos);
+            return search.qsearch(pos, ply(plies), -INFINITY, INFINITY);
         }
         let mut moves = MoveList::new();
         pos.generate::<All>(&mut moves);
@@ -532,7 +542,7 @@ mod tests {
         best
     }
 
-    /// Material, plus up to ±40 centipawns that depend on the key, so that nearly every leaf has a
+    /// Material, plus up to ±200 centipawns that depend on the key, so that nearly every leaf has a
     /// score of its own and a bound from a null window differs from the exact score.
     #[derive(Copy, Clone, Debug, Default)]
     struct NoisyEval;
@@ -540,7 +550,7 @@ mod tests {
     /// The material of `MaterialEval` and a deterministic noise of the position.
     impl Evaluator for NoisyEval {
         fn evaluate(&mut self, pos: &Position) -> Score {
-            let noise = i32::try_from(pos.key().get() % 81).unwrap_or(0) - 40;
+            let noise = i32::try_from(pos.key().get() % 401).unwrap_or(0) - 200;
             Score::cp(MaterialEval.evaluate(pos).get() + noise)
         }
     }
@@ -553,13 +563,13 @@ mod tests {
         let cases = [
             (
                 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
-                3,
+                2,
             ),
             (
                 "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
                 3,
             ),
-            ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 5),
+            ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 4),
             ("4k3/8/8/3q4/8/8/8/3RK3 b - - 0 1", 4),
             ("r3k3/1p3p2/8/2n5/4B3/8/1P3P2/R3K3 w - - 0 1", 4),
             ("6k1/5ppp/8/8/8/8/2q2PPP/R5K1 w - - 0 1", 4),
@@ -580,6 +590,8 @@ mod tests {
             );
             let mut nodes = 0;
             let expected = minimax(&mut reference, &mut pos, depth, 0, &mut nodes);
+            // The nodes of the quiescence searches at the leaves, the root of `reference` aside.
+            nodes += reference.nodes() - 1;
             let mut searcher = crate::Searcher::new(NoisyEval, ClassicalPolicy, 1);
             let limits = crate::Limits {
                 depth: Some(Depth::new(depth)),

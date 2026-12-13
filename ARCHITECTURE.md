@@ -282,19 +282,25 @@ names `ClassicalEval`. The search reads the position only through the Position A
 | File in `crates/beast-search/src/` | What it holds |
 | --- | --- |
 | `lib.rs` | the public API |
-| `policy.rs` | `SearchPolicy` and `ClassicalPolicy` |
+| `policy.rs` | `SearchPolicy`, `MoveFacts` and `ClassicalPolicy` |
 | `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
 | `pvs.rs` | principal variation search, the limits of one search, draws by the rules and mate scores |
+| `qsearch.rs` | the quiescence search |
 | `tt.rs` | the transposition table |
 | `ordering.rs` | `MovePicker`, the order of the moves of a node |
 | `tables.rs` | the killer moves, the history, and every table of a searcher together |
-| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls, and an observer that keeps every report |
+| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns a configured threshold, and an observer that keeps every report |
 
 `SearchPolicy` is the extension point through which a style changes the search: every method has
 the default of the classical engine, so `ClassicalPolicy` holds no code, and a style overrides
 only what it changes. The search asks it for the score of a draw, with the side to move at the
 root, and negates that score where the other side moves
-([ADR 0038](docs/en/decisions/0038-draws-draw-score-and-quiescence.md)).
+([ADR 0038](docs/en/decisions/0038-draws-draw-score-and-quiescence.md)). Where it prunes, it
+passes `MoveFacts`, which it computes before making the move: whether the move captures, gives
+check, keeps its material by SEE, and attacks the opponent's king zone, the last by
+`Position::attacks_after`
+([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)); the policy never
+sees the position. `qsearch_see_threshold` is the only pruning decision so far.
 
 `Searcher::search` deepens one ply at a time and reports every completed iteration to its
 `SearchObserver`; the result is that of the last completed iteration
@@ -306,7 +312,10 @@ the move time are read every 1024 nodes. Depth 1 runs without limits, so a root 
 always has a best move, and a root without one returns `best: None`. The first root move of each
 iteration is the best of the previous one. Every node but the root is first checked for a draw by
 repetition, insufficient material or the fifty-move rule; a mate on the hundredth half-move
-stands. The leaves are scored by the evaluation.
+stands. At depth zero the quiescence search takes over: out of check it stands pat on the
+evaluation and tries the captures by MVV-LVA, skipping those that SEE puts below the threshold of
+the policy; in check it tries every evasion, and a position without one is mate. It uses neither
+the transposition table nor draw detection, and its nodes count like the others.
 
 `Searcher::new` takes the size of the transposition table in megabytes: the largest power of two of
 12-byte entries that fits, found by the low bits of the key and checked by its high 32 bits

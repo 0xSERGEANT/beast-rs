@@ -7,7 +7,7 @@ use beast_core::position::Position;
 use beast_core::types::{Color, PieceKind, Score};
 use beast_eval::Evaluator;
 
-use crate::{IterationInfo, SearchObserver, SearchPolicy};
+use crate::{IterationInfo, MoveFacts, SearchObserver, SearchPolicy};
 
 /// The kinds of piece that carry material.
 const KINDS: [PieceKind; 5] = [
@@ -36,27 +36,44 @@ impl Evaluator for MaterialEval {
     }
 }
 
-/// A policy that returns `draw` as the draw score and records every side it is asked about.
+/// A policy that returns a configured draw score and SEE threshold, and records every call.
 #[derive(Debug)]
 pub(crate) struct RecordingPolicy {
     /// The draw score from the side it is asked about.
     pub(crate) draw: Score,
+    /// The SEE threshold of the quiescence search for every move.
+    pub(crate) threshold: i32,
     /// The side of every call of `draw_score`, in order.
     pub(crate) draw_calls: RefCell<Vec<Color>>,
+    /// The facts of every call of `qsearch_see_threshold`, in order.
+    pub(crate) threshold_calls: RefCell<Vec<MoveFacts>>,
 }
 
 impl RecordingPolicy {
-    /// A policy whose draw score is `draw`, with no calls yet.
+    /// A policy whose draw score is `draw` and whose threshold is the classical 0, with no calls
+    /// yet.
     pub(crate) const fn new(draw: Score) -> Self {
+        Self::with_threshold(draw, 0)
+    }
+
+    /// A policy whose draw score is `draw` and whose threshold is `threshold`, with no calls yet.
+    pub(crate) const fn with_threshold(draw: Score, threshold: i32) -> Self {
         Self {
             draw,
+            threshold,
             draw_calls: RefCell::new(Vec::new()),
+            threshold_calls: RefCell::new(Vec::new()),
         }
     }
 }
 
-/// Records the call and returns the configured draw.
+/// Records the call and returns the configured value.
 impl SearchPolicy for RecordingPolicy {
+    fn qsearch_see_threshold(&self, facts: &MoveFacts) -> i32 {
+        self.threshold_calls.borrow_mut().push(*facts);
+        self.threshold
+    }
+
     fn draw_score(&self, us: Color) -> Score {
         self.draw_calls.borrow_mut().push(us);
         self.draw

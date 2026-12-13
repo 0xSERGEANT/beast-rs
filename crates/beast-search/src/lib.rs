@@ -12,10 +12,11 @@ mod driver;
 mod ordering;
 mod policy;
 mod pvs;
+mod qsearch;
 mod tables;
 #[cfg(test)]
 mod testing;
 mod tt;
 
 pub use driver::{IterationInfo, Limits, SearchObserver, SearchResult, Searcher};
-pub use policy::{ClassicalPolicy, SearchPolicy};
+pub use policy::{ClassicalPolicy, MoveFacts, SearchPolicy};
