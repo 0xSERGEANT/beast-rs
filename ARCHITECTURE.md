@@ -139,7 +139,7 @@ attack tables.
 
 | File in `crates/beast-core/src/` | What it holds |
 | --- | --- |
-| `position.rs` | `Position` and `StateInfo`; board and attack queries, the king zone ([ADR 0030](docs/en/decisions/0030-king-zone-in-the-position-api.md)), pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
+| `position.rs` | `Position` and `StateInfo`; board and attack queries, the king zone ([ADR 0030](docs/en/decisions/0030-king-zone-in-the-position-api.md)), the attacks of a piece after its move ([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)), pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
 | `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
 | `position/rules.rs` | the rules of a valid position, checked in one place by `from_fen` and by the invariant check ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)) |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
