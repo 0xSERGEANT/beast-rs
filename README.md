@@ -38,6 +38,16 @@ make -C fastchess -j
 FASTCHESS=$PWD/fastchess/fastchess cargo xtask match
 ```
 
+On Windows fastchess does not build with the MSVC toolchain, since its tablebase code assumes a
+64-bit `long`. Build it inside WSL with the commands above instead, and set `FASTCHESS` to a batch
+file that runs it there in the current directory; fastchess then starts `beast-uci.exe` through
+WSL:
+
+```bat
+@echo off
+wsl --cd "%CD%" -- /home/<user>/fastchess/fastchess %*
+```
+
 ## Development
 
 Requires [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml`, with the

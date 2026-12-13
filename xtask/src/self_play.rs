@@ -80,8 +80,9 @@ pub fn run(root: &Path) -> Result<()> {
 }
 
 /// The arguments of fastchess: two instances of `engine`, each opening with both colors, the
-/// time control and concurrency of ADR 0047, no adjudication, the PGN in SAN to `pgn`. Every path
-/// is relative to the workspace root, where fastchess runs, so none holds a space.
+/// time control and concurrency of ADR 0047, no adjudication, the PGN in SAN to `pgn`, and the
+/// state fastchess saves for a resumed run next to it rather than in the workspace root. Every
+/// path is relative to the workspace root, where fastchess runs, so none holds a space.
 fn fastchess_args(engine: &str, pgn: &str) -> Vec<String> {
     let rounds = OPENING_COUNT.to_string();
     [
@@ -108,6 +109,8 @@ fn fastchess_args(engine: &str, pgn: &str) -> Vec<String> {
         "-pgnout",
         &format!("file={pgn}"),
         "notation=san",
+        "-config",
+        &format!("outname={MATCH_DIR}/config.json"),
     ]
     .map(str::to_owned)
     .to_vec()
@@ -277,7 +280,8 @@ mod tests {
              -engine cmd=target/release/beast-uci name=beast-b -each proto=uci tc=8+0.08 \
              -rounds 10 -games 2 -repeat -concurrency 2 \
              -openings file=xtask/data/openings.epd format=epd order=sequential \
-             -pgnout file=target/match/games.pgn notation=san"
+             -pgnout file=target/match/games.pgn notation=san \
+             -config outname=target/match/config.json"
         );
         for option in ["-draw", "-resign", "-maxmoves", "-tb", "-recover", "-quick"] {
             assert!(!args.contains(option), "{option}");

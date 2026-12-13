@@ -430,7 +430,9 @@ It builds `beast-uci` in release and runs the fastchess executable that `FASTCHE
 the workspace root and with relative paths, as two engines, `beast-a` and `beast-b`, for ten
 rounds of two games: each opening of `xtask/data/openings.epd` once with each engine as White, at
 8 s + 0.08 s a move, two games at a time, without adjudication or crash recovery. The PGN goes to
-`target/match/games.pgn`, which the command empties first, since fastchess appends to it.
+`target/match/games.pgn`, which the command empties first, since fastchess appends to it; the
+state that fastchess saves for a resumed run, `config.json` by default in the directory it runs
+in, goes to `target/match/config.json` instead.
 
 | File in `xtask/` | What it holds |
 | --- | --- |
