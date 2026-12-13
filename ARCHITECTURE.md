@@ -285,6 +285,9 @@ names `ClassicalEval`. The search reads the position only through the Position A
 | `policy.rs` | `SearchPolicy` and `ClassicalPolicy` |
 | `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
 | `pvs.rs` | principal variation search, the limits of one search, draws by the rules and mate scores |
+| `tt.rs` | the transposition table |
+| `ordering.rs` | `MovePicker`, the order of the moves of a node |
+| `tables.rs` | the killer moves, the history, and every table of a searcher together |
 | `testing.rs` | test only: an evaluation by material alone, a policy that records its calls, and an observer that keeps every report |
 
 `SearchPolicy` is the extension point through which a style changes the search: every method has
@@ -304,3 +307,16 @@ always has a best move, and a root without one returns `best: None`. The first r
 iteration is the best of the previous one. Every node but the root is first checked for a draw by
 repetition, insufficient material or the fifty-move rule; a mate on the hundredth half-move
 stands. The leaves are scored by the evaluation.
+
+`Searcher::new` takes the size of the transposition table in megabytes: the largest power of two of
+12-byte entries that fits, found by the low bits of the key and checked by its high 32 bits
+([ADR 0036](docs/en/decisions/0036-transposition-table-entries-and-replacement.md)). An entry is
+replaced unless it holds a deeper position of the same search; mate scores are stored as their
+distance from the position. Outside the principal variation, an entry searched at least as deep
+ends the node when its bound settles the window. `MovePicker` yields the moves of a node in the
+order of [ADR 0037](docs/en/decisions/0037-move-ordering-killers-and-history.md): the table move
+when it is legal, the captures that SEE keeps by MVV-LVA, two killer moves of the ply, the other
+quiet moves by history, and the captures that SEE loses, generating each stage only when it is
+reached. The tables carry over to the next search, which starts a new generation of the
+transposition table and forgets the killer moves; `Searcher::clear` empties them all, so a cleared
+searcher repeats a search exactly.

@@ -11,6 +11,7 @@ use beast_eval::Evaluator;
 
 use crate::SearchPolicy;
 use crate::pvs::{Budget, Search};
+use crate::tables::Tables;
 
 /// The deepest iteration when no depth limit is given.
 const MAX_DEPTH: i32 = 100;
@@ -71,20 +72,35 @@ impl SearchObserver for () {
     fn on_iteration(&mut self, _: &IterationInfo) {}
 }
 
-/// The search, generic over the evaluation and the policy (ADR 0003).
+/// The search, generic over the evaluation and the policy (ADR 0003). It keeps its
+/// transposition table and history from one search to the next, so the same search after another
+/// may differ; [`Searcher::clear`] makes it as new.
 #[derive(Clone, Debug)]
 pub struct Searcher<E: Evaluator, P: SearchPolicy> {
     /// The evaluation of the leaves.
     eval: E,
     /// The decisions that a style may change.
     policy: P,
+    /// The transposition table, killer moves and history.
+    tables: Tables,
 }
 
 impl<E: Evaluator, P: SearchPolicy> Searcher<E, P> {
-    /// A search with the evaluation `eval` and the policy `policy`.
+    /// A search with the evaluation `eval`, the policy `policy`, and a transposition table of the
+    /// largest power of two of 12-byte entries that fits in `tt_size_mb` megabytes, and at least
+    /// one (ADR 0036).
     #[must_use]
-    pub const fn new(eval: E, policy: P) -> Self {
-        Self { eval, policy }
+    pub fn new(eval: E, policy: P, tt_size_mb: usize) -> Self {
+        Self {
+            eval,
+            policy,
+            tables: Tables::new(tt_size_mb),
+        }
+    }
+
+    /// Empties the transposition table, the killer moves and the history, as before a new game.
+    pub fn clear(&mut self) {
+        self.tables.clear();
     }
 
     /// Searches `pos` within `limits` until a limit is reached or `stop` is set, reporting every
@@ -106,7 +122,14 @@ impl<E: Evaluator, P: SearchPolicy> Searcher<E, P> {
             limits.move_time.and_then(|time| start.checked_add(time)),
             stop,
         );
-        let mut search = Search::new(&mut self.eval, &self.policy, pos.side_to_move(), budget);
+        self.tables.new_search();
+        let mut search = Search::new(
+            &mut self.eval,
+            &self.policy,
+            &mut self.tables,
+            pos.side_to_move(),
+            budget,
+        );
         let mut moves = MoveList::new();
         pos.generate::<All>(&mut moves);
         if moves.is_empty() {
@@ -159,7 +182,7 @@ impl<E: Evaluator, P: SearchPolicy> Searcher<E, P> {
 
 #[cfg(test)]
 mod tests {
-    use beast_core::types::Color;
+    use beast_core::types::{Color, Square};
 
     use super::*;
     use crate::ClassicalPolicy;
@@ -168,7 +191,7 @@ mod tests {
     /// A search of `fen` with the material evaluation, the classical policy and `limits`, with
     /// the reports it made.
     fn search(fen: &str, limits: Limits) -> (SearchResult, Reports) {
-        let mut searcher = Searcher::new(MaterialEval, ClassicalPolicy);
+        let mut searcher = Searcher::new(MaterialEval, ClassicalPolicy, 1);
         let mut pos = position(fen);
         let mut reports = Reports::default();
         let result = searcher.search(&mut pos, &limits, &AtomicBool::new(false), &mut reports);
@@ -257,7 +280,7 @@ mod tests {
     /// nothing more.
     #[test]
     fn stop_and_time_end_after_depth_one() {
-        let mut searcher = Searcher::new(MaterialEval, ClassicalPolicy);
+        let mut searcher = Searcher::new(MaterialEval, ClassicalPolicy, 1);
         let mut pos = position(START);
         let stopped = searcher.search(&mut pos, &depth(5), &AtomicBool::new(true), &mut ());
         assert_eq!(stopped.depth, Depth::ONE);
@@ -282,6 +305,54 @@ mod tests {
         }
     }
 
+    /// The tables carry over to the next search, which then visits fewer nodes; `clear` makes
+    /// the searcher as new, so it repeats the first search exactly.
+    #[test]
+    fn tables_carry_over_until_cleared() {
+        let fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+        let mut searcher = Searcher::new(MaterialEval, ClassicalPolicy, 1);
+        let mut pos = position(fen);
+        let stop = AtomicBool::new(false);
+        let first = searcher.search(&mut pos, &depth(4), &stop, &mut ());
+        let second = searcher.search(&mut pos, &depth(4), &stop, &mut ());
+        assert!(
+            second.nodes < first.nodes,
+            "{} then {}",
+            first.nodes,
+            second.nodes
+        );
+        // The cutoffs of the first search left killer moves and history.
+        let squares = || (0..64).filter_map(Square::from_index);
+        let history = squares()
+            .flat_map(|from| squares().map(move |to| Move::new(from, to)))
+            .filter(|&mv| {
+                [Color::White, Color::Black]
+                    .into_iter()
+                    .any(|color| searcher.tables.history.get(color, mv) != 0)
+            })
+            .count();
+        assert!(history > 0);
+        // The table cuts no node of the principal variation short.
+        assert_eq!(second.pv.len(), 4, "{second:?}");
+        searcher.clear();
+        assert_eq!(searcher.search(&mut pos, &depth(4), &stop, &mut ()), first);
+    }
+
+    /// A transposition table that holds the tree saves nodes against one of a single entry.
+    #[test]
+    fn transposition_table_saves_nodes() {
+        let fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+        let stop = AtomicBool::new(false);
+        let nodes = |megabytes| {
+            let mut searcher = Searcher::new(MaterialEval, ClassicalPolicy, megabytes);
+            searcher
+                .search(&mut position(fen), &depth(5), &stop, &mut ())
+                .nodes
+        };
+        let (single, full) = (nodes(0), nodes(4));
+        assert!(full < single, "{full} against {single}");
+    }
+
     /// The material evaluation wins a hanging queen.
     #[test]
     fn takes_a_hanging_queen() {
@@ -294,7 +365,7 @@ mod tests {
     /// line ends in a draw by insufficient material gets the draw score of the root side.
     #[test]
     fn draws_use_the_root_side() {
-        let mut searcher = Searcher::new(MaterialEval, RecordingPolicy::new(Score::cp(-30)));
+        let mut searcher = Searcher::new(MaterialEval, RecordingPolicy::new(Score::cp(-30)), 1);
         // A knight and a king against a king is insufficient material, so every line is a draw.
         let mut pos = position("8/8/8/8/8/1k6/1N6/K7 b - - 0 1");
         let result = searcher.search(&mut pos, &depth(2), &AtomicBool::new(false), &mut ());

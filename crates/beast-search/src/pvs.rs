@@ -10,6 +10,9 @@ use beast_core::types::{Color, Depth, Move, MoveList, Ply, Score};
 use beast_eval::Evaluator;
 
 use crate::SearchPolicy;
+use crate::ordering::MovePicker;
+use crate::tables::Tables;
+use crate::tt::{Bound, Probe};
 
 /// How often, in nodes, the `stop` flag and the clock are read.
 const CHECK_EVERY: u64 = 1024;
@@ -64,13 +67,15 @@ impl<'a> Budget<'a> {
     }
 }
 
-/// The state of one search: the evaluation and policy it uses, the side at the root, the nodes
-/// visited, and whether a limit has stopped it.
+/// The state of one search: the evaluation, policy and tables it uses, the side at the root, the
+/// nodes visited, and whether a limit has stopped it.
 pub(crate) struct Search<'a, E, P> {
     /// The evaluation of the leaves.
     eval: &'a mut E,
     /// The decisions that a style may change.
     policy: &'a P,
+    /// The transposition table, killer moves and history.
+    tables: &'a mut Tables,
     /// The side to move at the root, for the draw score.
     root: Color,
     /// The nodes visited: the root and every position reached by a move.
@@ -86,12 +91,14 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
     pub(crate) const fn new(
         eval: &'a mut E,
         policy: &'a P,
+        tables: &'a mut Tables,
         root: Color,
         budget: Budget<'a>,
     ) -> Self {
         Self {
             eval,
             policy,
+            tables,
             root,
             nodes: 1,
             budget,
@@ -153,7 +160,9 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
 
     /// The score of `pos` within `alpha` and `beta` at `depth` remaining and `ply` from the
     /// root, and its principal variation in `line`. Fail-soft: the score may lie outside the
-    /// window. Meaningless once [`Search::stopped`] is set.
+    /// window. Outside the principal variation, an entry of the transposition table searched at
+    /// least as deep ends the node when its bound settles the window. Meaningless once
+    /// [`Search::stopped`] is set.
     fn pvs(
         &mut self,
         pos: &mut Position,
@@ -170,31 +179,72 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         if depth <= Depth::ZERO || ply == Ply::MAX {
             return self.eval.evaluate(pos);
         }
-        let mut moves = MoveList::new();
-        pos.generate::<All>(&mut moves);
-        if moves.is_empty() {
-            return self.terminal(pos, ply);
+        let key = pos.key();
+        let entry = self.tables.tt.probe(key, ply);
+        let null_window = beta.get() - alpha.get() == 1;
+        if let Some(entry) = entry
+            && null_window
+            && settles(&entry, depth, alpha, beta)
+        {
+            return entry.score;
         }
+        let us = pos.side_to_move();
+        let mut picker = MovePicker::new(
+            pos,
+            entry.and_then(|entry| entry.mv),
+            self.tables.killers.get(ply),
+        );
+        let original = alpha;
         let mut alpha = alpha;
         let mut best = -INFINITY;
+        let mut best_move = None;
+        let mut quiets = MoveList::new();
         let mut child = Vec::new();
-        for (index, mv) in moves.iter().enumerate() {
-            let Some(score) = self.child(pos, mv, depth, ply, alpha, beta, index == 0, &mut child)
+        let mut first = true;
+        while let Some(mv) = picker.next(pos, &self.tables.history) {
+            let quiet = !pos.is_capture_stage(mv);
+            let Some(score) = self.child(pos, mv, depth, ply, alpha, beta, first, &mut child)
             else {
+                // A limit stopped the search: nothing is stored, and the score is never used.
                 return Score::DRAW;
             };
+            first = false;
             best = best.max(score);
             if score > alpha {
                 alpha = score;
+                best_move = Some(mv);
                 line.clear();
                 line.push(mv);
                 line.extend_from_slice(&child);
                 if alpha >= beta {
+                    if quiet {
+                        self.reward(us, mv, &quiets, depth, ply);
+                    }
                     break;
                 }
             }
+            if quiet {
+                quiets.push(mv);
+            }
         }
+        if first {
+            return self.terminal(pos, ply);
+        }
+        let bound = bound_of(best, original, beta);
+        self.tables
+            .tt
+            .store(key, ply, best_move, best, depth, bound);
         best
+    }
+
+    /// Records the quiet move `mv` of `us` that caused a cutoff at `depth` and `ply`: it becomes
+    /// a killer move and gains history, and the quiet moves searched before it lose history.
+    fn reward(&mut self, us: Color, mv: Move, before: &MoveList, depth: Depth, ply: Ply) {
+        self.tables.killers.record(ply, mv);
+        self.tables.history.reward(us, mv, depth);
+        for earlier in before.iter() {
+            self.tables.history.penalize(us, earlier, depth);
+        }
     }
 
     /// The score of `mv` from the side that plays it, searched to one less than `depth`: the
@@ -272,6 +322,28 @@ pub(crate) fn is_draw(pos: &Position, ply: Ply) -> bool {
         || (pos.halfmove_clock() >= FIFTY_MOVES && !is_mated(pos))
 }
 
+/// Whether the table entry `entry` gives the score of a search to `depth` within `alpha` and
+/// `beta`: it was searched at least as deep, and it is exact or its bound lies beyond the window.
+fn settles(entry: &Probe, depth: Depth, alpha: Score, beta: Score) -> bool {
+    entry.depth >= depth
+        && match entry.bound {
+            Bound::Exact => true,
+            Bound::Lower => entry.score >= beta,
+            Bound::Upper => entry.score <= alpha,
+        }
+}
+
+/// How the fail-soft score `best` of a search within `alpha` and `beta` bounds the true score.
+fn bound_of(best: Score, alpha: Score, beta: Score) -> Bound {
+    if best >= beta {
+        Bound::Lower
+    } else if best > alpha {
+        Bound::Exact
+    } else {
+        Bound::Upper
+    }
+}
+
 /// Whether the side to move in `pos` is checkmated.
 fn is_mated(pos: &Position) -> bool {
     if !pos.in_check() {
@@ -343,10 +415,12 @@ mod tests {
     fn draw_score_follows_the_side_to_move() {
         let policy = RecordingPolicy::new(Score::cp(-20));
         let mut eval = MaterialEval;
+        let mut tables = Tables::new(0);
         let stop = AtomicBool::new(false);
         let search = Search::new(
             &mut eval,
             &policy,
+            &mut tables,
             Color::White,
             Budget::new(None, None, &stop),
         );
@@ -357,15 +431,48 @@ mod tests {
         assert_eq!(*policy.draw_calls.borrow(), [Color::White, Color::White]);
     }
 
+    /// A quiet move that causes a cutoff becomes a killer and gains `depth²` of history, and the
+    /// quiet moves searched before it lose as much.
+    #[test]
+    fn cutoff_rewards_and_penalizes() {
+        let policy = ClassicalPolicy;
+        let mut eval = MaterialEval;
+        let mut tables = Tables::new(0);
+        let stop = AtomicBool::new(false);
+        let mut search = Search::new(
+            &mut eval,
+            &policy,
+            &mut tables,
+            Color::White,
+            Budget::new(None, None, &stop),
+        );
+        let pos = Position::startpos();
+        let parse = |uci| {
+            pos.parse_uci_move(uci)
+                .unwrap_or_else(|e| panic!("{uci}: {e}"))
+        };
+        let mut before = MoveList::new();
+        before.push(parse("a2a3"));
+        before.push(parse("b1c3"));
+        search.reward(Color::White, parse("e2e4"), &before, Depth::new(3), ply(2));
+        assert_eq!(tables.killers.get(ply(2))[0], Some(parse("e2e4")));
+        assert_eq!(tables.history.get(Color::White, parse("e2e4")), 9);
+        assert_eq!(tables.history.get(Color::White, parse("a2a3")), -9);
+        assert_eq!(tables.history.get(Color::White, parse("b1c3")), -9);
+        assert_eq!(tables.history.get(Color::White, parse("d2d4")), 0);
+    }
+
     /// Being mated is scored by the distance from the root, so a nearer mate is worse.
     #[test]
     fn mates_by_distance() {
         let policy = ClassicalPolicy;
         let mut eval = MaterialEval;
+        let mut tables = Tables::new(0);
         let stop = AtomicBool::new(false);
         let search = Search::new(
             &mut eval,
             &policy,
+            &mut tables,
             Color::White,
             Budget::new(None, None, &stop),
         );
@@ -439,7 +546,8 @@ mod tests {
     }
 
     /// The principal variation search scores the root as plain minimax does, and visits fewer
-    /// nodes for all its iterations than minimax does for the last one alone.
+    /// nodes for all its iterations than minimax does for the last one alone; a second search
+    /// with the transposition table of the first still does.
     #[test]
     fn agrees_with_minimax() {
         let cases = [
@@ -459,14 +567,20 @@ mod tests {
         for (fen, depth) in cases {
             let mut pos = position(fen);
             let mut eval = NoisyEval;
+            let mut tables = Tables::new(0);
             let stop = AtomicBool::new(false);
             let policy = ClassicalPolicy;
             let root = pos.side_to_move();
-            let mut reference =
-                Search::new(&mut eval, &policy, root, Budget::new(None, None, &stop));
+            let mut reference = Search::new(
+                &mut eval,
+                &policy,
+                &mut tables,
+                root,
+                Budget::new(None, None, &stop),
+            );
             let mut nodes = 0;
             let expected = minimax(&mut reference, &mut pos, depth, 0, &mut nodes);
-            let mut searcher = crate::Searcher::new(NoisyEval, ClassicalPolicy);
+            let mut searcher = crate::Searcher::new(NoisyEval, ClassicalPolicy, 1);
             let limits = crate::Limits {
                 depth: Some(Depth::new(depth)),
                 ..crate::Limits::default()
@@ -478,6 +592,9 @@ mod tests {
                 "{fen}: {} against {nodes}",
                 result.nodes
             );
+            // Again with the table of the first search, whose every bound is then used.
+            let again = searcher.search(&mut pos, &limits, &stop, &mut ());
+            assert_eq!(again.score, expected, "{fen}, with the table filled");
         }
     }
 
@@ -496,11 +613,13 @@ mod tests {
         assert!(at > 0, "the capture is not generated first");
         let before = order.clone();
         let mut eval = MaterialEval;
+        let mut tables = Tables::new(0);
         let stop = AtomicBool::new(false);
         let policy = ClassicalPolicy;
         let mut search = Search::new(
             &mut eval,
             &policy,
+            &mut tables,
             Color::White,
             Budget::new(None, None, &stop),
         );
@@ -511,6 +630,29 @@ mod tests {
         assert_eq!(order[0], capture);
         let rest: Vec<Move> = before.into_iter().filter(|&mv| mv != capture).collect();
         assert_eq!(order[1..], rest[..]);
+    }
+
+    /// An entry ends a node only when searched deep enough and its bound lies beyond the window;
+    /// the bound of a score is lower above the window, exact inside, upper below.
+    #[test]
+    fn table_bounds() {
+        let entry = |score, bound| Probe {
+            mv: None,
+            score: Score::cp(score),
+            depth: Depth::new(4),
+            bound,
+        };
+        let (alpha, beta) = (Score::cp(10), Score::cp(11));
+        let at = |probe: Probe, depth| settles(&probe, Depth::new(depth), alpha, beta);
+        assert!(at(entry(0, Bound::Exact), 4));
+        assert!(!at(entry(0, Bound::Exact), 5));
+        assert!(at(entry(11, Bound::Lower), 3));
+        assert!(!at(entry(10, Bound::Lower), 3));
+        assert!(at(entry(10, Bound::Upper), 3));
+        assert!(!at(entry(11, Bound::Upper), 3));
+        assert_eq!(bound_of(Score::cp(11), alpha, beta), Bound::Lower);
+        assert_eq!(bound_of(Score::cp(10), alpha, Score::cp(20)), Bound::Upper);
+        assert_eq!(bound_of(Score::cp(15), alpha, Score::cp(20)), Bound::Exact);
     }
 
     /// `above` steps one up, and stays at the top.
