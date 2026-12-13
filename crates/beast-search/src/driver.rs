@@ -98,6 +98,13 @@ impl<E: Evaluator, P: SearchPolicy> Searcher<E, P> {
         }
     }
 
+    /// The evaluation, to change between searches; the engine tells it its own side this way
+    /// (ADR 0057). A change that alters scores should come with [`Searcher::clear`], since the
+    /// transposition table keeps the scores of the old evaluation.
+    pub const fn eval_mut(&mut self) -> &mut E {
+        &mut self.eval
+    }
+
     /// Empties the transposition table, the killer moves and the history, as before a new game.
     pub fn clear(&mut self) {
         self.tables.clear();
@@ -217,6 +224,32 @@ mod tests {
 
     /// The start position, for searches whose result does not matter.
     const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+    /// An evaluation of a fixed score for the side to move.
+    struct Fixed(i32);
+
+    /// The fixed score.
+    impl Evaluator for Fixed {
+        fn evaluate(&mut self, _: &Position) -> Score {
+            Score::cp(self.0)
+        }
+    }
+
+    /// The search evaluates with the evaluation that `eval_mut` changed.
+    #[test]
+    fn eval_mut_changes_the_evaluation() {
+        let mut searcher = Searcher::new(Fixed(10), ClassicalPolicy, 1);
+        let mut pos = position(START);
+        let stop = AtomicBool::new(false);
+        let mut reports = Reports::default();
+        let before = searcher.search(&mut pos, &depth(1), &stop, &mut reports);
+        assert_eq!(before.score, Score::cp(-10));
+        searcher.eval_mut().0 = 40;
+        assert_eq!(searcher.eval_mut().0, 40);
+        searcher.clear();
+        let after = searcher.search(&mut pos, &depth(1), &stop, &mut reports);
+        assert_eq!(after.score, Score::cp(-40));
+    }
 
     /// A back-rank mate in one is found and scored as a mate in one ply.
     #[test]

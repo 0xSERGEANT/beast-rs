@@ -6,7 +6,7 @@ use std::io::{self, BufRead, Write};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
-use beast_engine::options::ALL;
+use beast_engine::options::{ALL, EMPTY, EngineOption};
 use beast_engine::{Depth, Engine, GoRequest, IterationInfo, Move, SearchObserver, SearchResult};
 
 use crate::parser::{Command, GoParams, parse, repair_fen};
@@ -169,10 +169,21 @@ impl<W: Write> Session<W> {
         self.line(concat!("id name beast-rs ", env!("CARGO_PKG_VERSION")))?;
         self.line("id author the beast-rs authors")?;
         for option in ALL {
-            self.line(&format!(
-                "option name {} type spin default {} min {} max {}",
-                option.name, option.default, option.min, option.max
-            ))?;
+            self.line(&match option {
+                EngineOption::Spin(spin) => format!(
+                    "option name {} type spin default {} min {} max {}",
+                    spin.name, spin.default, spin.min, spin.max
+                ),
+                EngineOption::String(string) => format!(
+                    "option name {} type string default {}",
+                    string.name,
+                    if string.default.is_empty() {
+                        EMPTY
+                    } else {
+                        string.default
+                    }
+                ),
+            })?;
         }
         self.line("uciok")
     }
@@ -347,7 +358,8 @@ mod tests {
         rest.split(' ').next().unwrap_or_default().to_owned()
     }
 
-    /// `uci` identifies the engine without a personal name and lists both options; `isready`
+    /// `uci` identifies the engine without a personal name and lists every option, an empty
+    /// string default as `<empty>`; `isready`
     /// answers at once; unknown lines and `debug` are silent.
     #[test]
     fn handshake() {
@@ -360,6 +372,8 @@ mod tests {
                 "id author the beast-rs authors".to_owned(),
                 "option name Hash type spin default 16 min 1 max 1024".to_owned(),
                 "option name NodesPerMove type spin default 0 min 0 max 1000000000".to_owned(),
+                "option name Aggression type spin default 0 min 0 max 100".to_owned(),
+                "option name StyleFile type string default <empty>".to_owned(),
                 "uciok".to_owned(),
             ]
         );

@@ -1,0 +1,32 @@
+# The style options (ADR 0059). `Aggression` 100 is the profile `MAX`, so a search after it
+# differs from the neutral search at the end.
+> setoption name Aggression value 100
+> position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1
+> go depth 3
+< info depth 1 score cp 157 nodes 3715 nps time pv e2a6
+< info depth 2 score cp 157 nodes 4568 nps time pv e2a6 b4c3
+< info depth 3 score cp 76 nodes 7398 nps time pv e2a6 b4c3 d2c3
+< bestmove e2a6 ponder b4c3
+# A style file that is missing or not a valid profile is refused, and the style stays.
+> setoption name StyleFile value tests/styles/missing.toml
+< info string style file `tests/styles/missing.toml` refused, style kept: entity not found
+> setoption name StyleFile value tests/styles/negative_scale.toml
+< info string style file `tests/styles/negative_scale.toml` refused, style kept: invalid style profile: `king_attack_scale` must not be negative
+# The file of `MAX` is the profile of `Aggression` 100, and a new profile clears the tables, so the
+# search repeats the first one.
+> setoption name StyleFile value tests/styles/max.toml
+> go depth 3
+< info depth 1 score cp 157 nodes 3715 nps time pv e2a6
+< info depth 2 score cp 157 nodes 4568 nps time pv e2a6 b4c3
+< info depth 3 score cp 76 nodes 7398 nps time pv e2a6 b4c3 d2c3
+< bestmove e2a6 ponder b4c3
+# An empty file goes back to the level, and level 0 is the neutral engine.
+> setoption name StyleFile value <empty>
+> setoption name Aggression value 0
+> go depth 3
+< info depth 1 score cp 120 nodes 2592 nps time pv e2a6
+< info depth 2 score cp 120 nodes 4195 nps time pv e2a6 b4c3
+< info depth 3 score cp 64 nodes 8590 nps time pv d5e6 e7e6 e2a6
+< bestmove d5e6 ponder e7e6
+> setoption name Aggression value 101
+< info string invalid value `101` for option `Aggression`

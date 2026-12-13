@@ -17,7 +17,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-eval` | `beast-core` | lib |
 | `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
 | `beast-style` | `beast-core`, `beast-eval`, `beast-search` | lib |
-| `beast-engine` | `beast-core`, `beast-eval`, `beast-search` | lib |
+| `beast-engine` | `beast-core`, `beast-eval`, `beast-search`, `beast-style` | lib |
 | `beast-uci` | `beast-engine` | lib + bin |
 | `xtask` | — | bin |
 
@@ -430,17 +430,21 @@ a negative value of any parameter but `contempt`.
 ## Layer 6: engine
 
 `crates/beast-engine` (`beast_engine`) is the composition root: the one crate that names concrete
-implementations. `Engine` plays `Searcher<ClassicalEval, ClassicalPolicy>` with the default
-weights; `beast-style` will replace the policy
-([ADR 0043](docs/en/decisions/0043-engine-of-the-mvp.md)). `EngineConfig` holds the time policy and
-the hash size; its style and book fields arrive with `beast-style` and the book.
+implementations. `Engine` plays `Searcher<ClassicalEval, StylePolicy>`: the default weights
+changed by `StyleProfile::eval_params` of its style, and the `StylePolicy` of the same profile
+([ADR 0043](docs/en/decisions/0043-engine-of-the-mvp.md)). `EngineConfig` holds the starting style,
+`StyleProfile::NEUTRAL` by default, which is the classical engine, the time policy and the hash
+size; its book field arrives with the book. Before each search the engine makes the side to move
+at the root the own side of the evaluation through `Searcher::eval_mut`, so that
+`king_attack_scale` weighs only its attack
+([ADR 0057](docs/en/decisions/0057-own-king-attack-weights.md)).
 
 | File in `crates/beast-engine/src/` | What it holds |
 | --- | --- |
 | `lib.rs` | the public API |
 | `engine.rs` | `Engine`, `EngineConfig`, `PositionError` and `SearchHandle` |
 | `time.rs` | `TimePolicy`, `GoRequest`, and the limits of a search for a request |
-| `options.rs` | the options `Hash` and `NodesPerMove`, their bounds, and `OptionError` |
+| `options.rs` | the `spin` options `Hash`, `NodesPerMove` and `Aggression`, their bounds, the `string` option `StyleFile`, and `OptionError` |
 
 `Engine::go` runs the search on a thread of its own and returns a `SearchHandle`; the searcher
 sits behind a mutex that the thread holds for the whole search, so `set_option` and `new_game` wait
@@ -448,7 +452,16 @@ for it, and `stop` sets the flag the search reads. The search itself stays singl
 `set_position` is atomic: a FEN or a move that fails leaves the engine without a position, and `go`
 then ends at once without a move, as it does at a mated or stalemated root, so the engine never
 answers with a move of a position the GUI does not have. The search tables carry over from one
-search to the next; `new_game` clears them, and so does `Hash`, which makes a new searcher.
+search to the next; `new_game` clears them, and so does `Hash`, which makes a new searcher of the
+same style.
+
+`Aggression` (0 to 100) sets the profile `StyleProfile::at_level(value / 100)`, and `StyleFile` the
+profile read from its file, or that of the current `Aggression` when it is set empty or to
+`<empty>`; the option set last decides. A new profile makes a new searcher, so the tables are
+cleared. A style file that cannot be read or is not a valid profile is refused with the kind of
+the I/O error or the error of the profile on one line, and the style and the tables stay as they
+were ([ADR 0059](docs/en/decisions/0059-style-options-of-the-engine.md)). `tests/styles/` holds the
+profiles of these tests.
 
 A request's own `depth`, `nodes` or `movetime` limit the search exactly; `infinite` and `ponder`
 search until `stop`; otherwise the time policy decides: 50 ms per move by default, never more than
@@ -504,7 +517,11 @@ recorded again by copying it.
 | `terminal.txt` | a mated and a stalemated root |
 | `nodes_per_move.txt` | `NodesPerMove` for a `go` without limits, a `go` limit that wins over it, and `Hash`, which clears the tables |
 | `new_game.txt` | tables that carry over between searches, and `ucinewgame`, after which the first search repeats |
+| `style.txt` | `Aggression`, a missing and an invalid `StyleFile`, the file of `MAX`, which repeats the search of `Aggression` 100, and `<empty>`, which goes back to the level |
 
+`uci` lists the four options in their order, a `string` option with an empty default as
+`default <empty>`. `tests/styles/` holds the profiles that `style.txt` reads, by a path relative to
+the crate, where `cargo test` runs.
 ## Self-play match
 
 `cargo xtask match` checks that the engine plays whole games under a UCI tournament manager

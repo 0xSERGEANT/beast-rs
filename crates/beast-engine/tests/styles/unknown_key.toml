@@ -1,0 +1,8 @@
+# A profile with a key that no profile has, which `StyleFile` refuses.
+initiative_weight = 1.0
+king_attack_scale = 2.0
+sacrifice_see_margin = 200
+king_threat_lmr_relief = 2
+king_threat_no_futility = true
+contempt = 50
+aggression = 1.0
