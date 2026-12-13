@@ -15,6 +15,8 @@ mod pvs;
 mod qsearch;
 mod tables;
 #[cfg(test)]
+mod tactics;
+#[cfg(test)]
 mod testing;
 mod tt;
 

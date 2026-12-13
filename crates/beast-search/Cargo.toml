@@ -13,5 +13,10 @@ beast-core = { path = "../beast-core" }
 # (ADR 0003).
 beast-eval = { path = "../beast-eval", default-features = false }
 
+[dev-dependencies]
+# `ClassicalEval` for the regression bench only: dev-dependencies reach tests and examples, never
+# the library (ADR 0040).
+beast-eval = { path = "../beast-eval" }
+
 [lints]
 workspace = true

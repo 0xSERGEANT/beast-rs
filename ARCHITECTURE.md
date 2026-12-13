@@ -289,6 +289,7 @@ names `ClassicalEval`. The search reads the position only through the Position A
 | `tt.rs` | the transposition table |
 | `ordering.rs` | `MovePicker`, the order of the moves of a node |
 | `tables.rs` | the killer moves, the history, and every table of a searcher together |
+| `tactics.rs` | test only: mates in one to three moves and tactics, against an exhaustive search for mates that uses only the move generator |
 | `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns a configured threshold, and an observer that keeps every report |
 
 `SearchPolicy` is the extension point through which a style changes the search: every method has
@@ -329,3 +330,13 @@ quiet moves by history, and the captures that SEE loses, generating each stage o
 reached. The tables carry over to the next search, which starts a new generation of the
 transposition table and forgets the killer moves; `Searcher::clear` empties them all, so a cleared
 searcher repeats a search exactly.
+
+`crates/beast-search/examples/bench.rs` is the regression bench, which `cargo xtask bench` runs in
+release and CI runs as a job of its own: 12 positions, the six perft positions and six middlegame
+positions, each searched to depth 6 with `ClassicalEval` and `ClassicalPolicy` and the tables
+cleared before it ([ADR 0040](docs/en/decisions/0040-regression-bench-as-an-example.md),
+[ADR 0042](docs/en/decisions/0042-bench-at-a-fixed-depth.md)). Its last line,
+`bench: <total> nodes`, is the fingerprint of the search: the same on every machine and in debug
+and release, and different after any change to the tree the search visits. `beast-eval` with its
+default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
+reach the library, so `cargo check -p beast-search` still builds it with the trait only.

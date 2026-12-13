@@ -546,3 +546,4 @@ pub enum TimePolicy { FixedPerMove(Duration), Nodes(u64), Depth(Depth) }
 - Position API отримує `attacks_after(&self, mv: Move) -> SquareSet` — атаки фігури, що походила, після ходу — для `MoveFacts::hits_king_zone` ([ADR 0039](decisions/0039-attacks-after-a-move-in-the-position-api.md)).
 - Регресійний бенч — приклад `beast-search` з `beast-eval` у dev-залежностях, який запускає `cargo xtask bench` ([ADR 0040](decisions/0040-regression-bench-as-an-example.md)).
 - `Score` отримує `get(self) -> i32` і `from_raw(value: i32) -> Option<Score>` для значень у межах ±32 000, якими пошук користується для нульових вікон і таблиці транспозицій ([ADR 0041](decisions/0041-raw-value-of-a-score.md)).
+- Регресійний бенч шукає кожну позицію до фіксованої глибини 6 замість 50 000 вузлів, бо за точного ліміту вузлів сума однакова для кожної версії ([ADR 0042](decisions/0042-bench-at-a-fixed-depth.md)).

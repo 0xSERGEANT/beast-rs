@@ -546,3 +546,4 @@ Layer boundaries are also natural testing points: everything above a boundary is
 - The Position API gains `attacks_after(&self, mv: Move) -> SquareSet`, the attacks of the moved piece after the move, for `MoveFacts::hits_king_zone` ([ADR 0039](decisions/0039-attacks-after-a-move-in-the-position-api.md)).
 - The regression bench is an example of `beast-search` with `beast-eval` as a dev-dependency, run by `cargo xtask bench` ([ADR 0040](decisions/0040-regression-bench-as-an-example.md)).
 - `Score` gains `get(self) -> i32` and `from_raw(value: i32) -> Option<Score>` for values within ±32 000, which the search uses for null windows and the transposition table ([ADR 0041](decisions/0041-raw-value-of-a-score.md)).
+- The regression bench searches each position to a fixed depth of 6 instead of 50 000 nodes, since an exact node limit makes the total the same for every version ([ADR 0042](decisions/0042-bench-at-a-fixed-depth.md)).
