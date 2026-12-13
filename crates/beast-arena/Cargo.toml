@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# `Position`, through which `metrics` replays every game (ADR 0062).
+beast-core = { path = "../beast-core" }
 # `StyleProfile` and `Component`, the profiles of the engine the arena plays (ADR 0060).
 beast-engine = { path = "../beast-engine" }
 # The TOML form of an experiment, a plan and a profile (ADR 0061).

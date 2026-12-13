@@ -19,7 +19,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-style` | `beast-core`, `beast-eval`, `beast-search` | lib |
 | `beast-engine` | `beast-core`, `beast-eval`, `beast-search`, `beast-style` | lib |
 | `beast-uci` | `beast-engine` | lib + bin |
-| `beast-arena` | `beast-engine` | bin |
+| `beast-arena` | `beast-core`, `beast-engine` | bin |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -613,6 +613,8 @@ committed.
 | `src/experiment.rs` | `Experiment`, the experiment file read and checked, with the profile of every engine |
 | `src/plan.rs` | `beast-arena plan`, the `Plan` with its matches, and the profile files |
 | `src/run.rs` | `beast-arena run`, the arguments of fastchess for a match, and the count of its games |
+| `src/pgn.rs` | the PGN reader: the tags and the SAN moves of every game, without move numbers, comments and annotations |
+| `src/metrics.rs` | `beast-arena metrics`, the replay of a game, its counts, the metrics of a match, and the two CSV files |
 
 An experiment file names the experiment, its research questions, the games of a match, the
 positions, the seed of fastchess, the games played at once, the time per move and its margin, and
@@ -638,5 +640,23 @@ experiments against section 12 and its 20 000 games, refuse every bad experiment
 its files and the fastchess arguments against the engine and against Stockfish, and the command
 line.
 
+`beast-arena metrics <experiment.toml>` reads the PGN of every match of the plan and replays each
+game from its `FEN` tag through `Position`, the moves read with `parse_san`; a move that does not
+parse or is not legal stops the stage with the PGN, the game and the move, and a game without a
+result, `*`, is replayed and then left out
+([ADR 0062](docs/en/decisions/0062-style-metrics-and-csv.md)). The side of the configuration comes
+from the `White` and `Black` tags, which must name the configuration and the opponent of the
+match. Only the moves of the configuration count: a sacrifice is a move for which
+`see_ge(mv, -100)` is false before it is made, so castling, en passant and promotions never are,
+and after each of them the king pressure counts its knights, bishops, rooks and queens that attack
+a square of the enemy `king_zone`, the pieces of the attackers term. `games.csv` has a row per
+game: the match, the configuration, the opponent, the round, the color, the score of the
+configuration, the plies, its moves, its sacrifices and the sum of its king pressure counts.
+`metrics.csv` has a row per match: the games, the games left out, the sacrifice rate and the king
+pressure per move, the share of decisive games and the plies per game, to six decimals. The unit
+tests read games as fastchess writes them and refuse malformed ones, count a queen given away, a
+pawn left to be taken, the pressure on the enemy king only and the side of either color, refuse a
+bad move, a foreign engine and a bad round, and check the metrics of a match and both CSV rows.
+
 `cargo xtask experiment <experiment.toml>` builds `beast-uci` and `beast-arena` in release and runs
-`plan` and `run` on the experiment from the workspace root.
+`plan`, `run` and `metrics` on the experiment from the workspace root.

@@ -25,6 +25,7 @@ name = "beast-arena"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "beast-core",
  "beast-engine",
  "serde",
  "toml",
