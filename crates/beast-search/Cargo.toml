@@ -1,0 +1,22 @@
+[package]
+name = "beast-search"
+description = "Search of the beast-rs engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+beast-core = { path = "../beast-core" }
+# Only the `Evaluator` trait: without `classical` the search cannot name a concrete evaluation
+# (ADR 0003).
+beast-eval = { path = "../beast-eval", default-features = false }
+
+[dev-dependencies]
+# `ClassicalEval` for the regression bench only: dev-dependencies reach tests and examples, never
+# the library (ADR 0040).
+beast-eval = { path = "../beast-eval" }
+
+[lints]
+workspace = true

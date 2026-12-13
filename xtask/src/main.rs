@@ -2,6 +2,7 @@
 //! `.cargo/config.toml`.
 
 mod arch;
+mod bench;
 mod coverage;
 mod docs;
 mod fuzz_smoke;
@@ -19,6 +20,7 @@ Usage: cargo xtask <command>
 
 Commands:
   arch        check workspace crates, their dependencies and types against ARCHITECTURE.md
+  bench       run the regression bench of beast-search in release and print its node total
   coverage    print the line and region coverage of beast-core and write an HTML report
   docs        check that docs/ua and docs/en mirror each other and links resolve
   fuzz-smoke  lint the fuzz targets and run each one briefly with a fixed seed (nightly)
@@ -45,6 +47,7 @@ fn run() -> Result<()> {
     }
     match command.as_deref() {
         Some("arch") => arch::run(&workspace_root()?),
+        Some("bench") => bench::run(&workspace_root()?),
         Some("coverage") => coverage::run(&workspace_root()?),
         Some("docs") => docs::run(&workspace_root()?),
         Some("fuzz-smoke") => fuzz_smoke::run(&workspace_root()?),

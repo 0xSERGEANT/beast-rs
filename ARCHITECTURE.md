@@ -15,6 +15,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | --- | --- | --- |
 | `beast-core` | — | lib |
 | `beast-eval` | `beast-core` | lib |
+| `beast-search` | `beast-core`, `beast-eval` (trait only) | lib |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -87,7 +88,9 @@ Invariants:
   so a move with stray promotion bits is never legal
   ([ADR 0025](docs/en/decisions/0025-move-equality-by-bits.md)).
 - `Ply` is at most `Ply::MAX` (255), so mate scores are `32 000 - ply` and every `Score` fits in an
-  `i16`.
+  `i16`. `Score::get` and `Score::from_raw` expose that value for the search, and `from_raw`
+  refuses anything beyond ±32 000
+  ([ADR 0041](docs/en/decisions/0041-raw-value-of-a-score.md)).
 - `Depth` and `Ply` are separate types, so remaining depth and distance from the root do not mix
   in arithmetic.
 - Enums have fixed discriminants (`Color`, `PieceKind`, `Piece` = `color * 6 + kind`, `File`,
@@ -139,7 +142,7 @@ attack tables.
 
 | File in `crates/beast-core/src/` | What it holds |
 | --- | --- |
-| `position.rs` | `Position` and `StateInfo`; board and attack queries, the king zone ([ADR 0030](docs/en/decisions/0030-king-zone-in-the-position-api.md)), pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
+| `position.rs` | `Position` and `StateInfo`; board and attack queries, the king zone ([ADR 0030](docs/en/decisions/0030-king-zone-in-the-position-api.md)), the attacks of a piece after its move ([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)), pins and checks, repetition, insufficient material, `mirrored`, `game_phase` |
 | `position/fen.rs` | `startpos`, `from_fen`, `to_fen` and `FenError` |
 | `position/rules.rs` | the rules of a valid position, checked in one place by `from_fen` and by the invariant check ([ADR 0018](docs/en/decisions/0018-valid-position-rules.md)) |
 | `position/make.rs` | `make_move` and `unmake_move` with the `StateInfo` stack ([ADR 0005](docs/en/decisions/0005-make-unmake-with-state-stack.md)), `make_null` and `unmake_null` |
@@ -267,3 +270,73 @@ The property tests take their configuration and their random positions from
 `test-support` feature
 ([ADR 0034](docs/en/decisions/0034-property-test-support-for-every-crate.md)), so
 `cargo xtask proptest-random` runs them with the same seed as the tests of `beast-core`.
+
+## Layer 4: search
+
+`crates/beast-search` (`beast_search`) is `Searcher<E: Evaluator, P: SearchPolicy>`
+([ADR 0003](docs/en/decisions/0003-static-dispatch-search-knows-only-traits.md)). It depends on
+`beast-eval` with `default-features = false`, so it sees only the `Evaluator` trait;
+`cargo xtask verify` runs `cargo check -p beast-search` on its own, which fails if the search ever
+names `ClassicalEval`. The search reads the position only through the Position API.
+
+| File in `crates/beast-search/src/` | What it holds |
+| --- | --- |
+| `lib.rs` | the public API |
+| `policy.rs` | `SearchPolicy`, `MoveFacts` and `ClassicalPolicy` |
+| `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
+| `pvs.rs` | principal variation search, the limits of one search, draws by the rules and mate scores |
+| `qsearch.rs` | the quiescence search |
+| `tt.rs` | the transposition table |
+| `ordering.rs` | `MovePicker`, the order of the moves of a node |
+| `tables.rs` | the killer moves, the history, and every table of a searcher together |
+| `tactics.rs` | test only: mates in one to three moves and tactics, against an exhaustive search for mates that uses only the move generator |
+| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns a configured threshold, and an observer that keeps every report |
+
+`SearchPolicy` is the extension point through which a style changes the search: every method has
+the default of the classical engine, so `ClassicalPolicy` holds no code, and a style overrides
+only what it changes. The search asks it for the score of a draw, with the side to move at the
+root, and negates that score where the other side moves
+([ADR 0038](docs/en/decisions/0038-draws-draw-score-and-quiescence.md)). Where it prunes, it
+passes `MoveFacts`, which it computes before making the move: whether the move captures, gives
+check, keeps its material by SEE, and attacks the opponent's king zone, the last by
+`Position::attacks_after`
+([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)); the policy never
+sees the position. `qsearch_see_threshold` is the only pruning decision so far.
+
+`Searcher::search` deepens one ply at a time and reports every completed iteration to its
+`SearchObserver`; the result is that of the last completed iteration
+([ADR 0035](docs/en/decisions/0035-search-limits-nodes-and-result.md)). A node is the root and
+every position reached by a move. The node limit is checked before every node, so a node-limited
+search visits exactly that many nodes and is reproducible
+([ADR 0010](docs/en/decisions/0010-single-threaded-deterministic-search.md)); the `stop` flag and
+the move time are read every 1024 nodes. Depth 1 runs without limits, so a root with a legal move
+always has a best move, and a root without one returns `best: None`. The first root move of each
+iteration is the best of the previous one. Every node but the root is first checked for a draw by
+repetition, insufficient material or the fifty-move rule; a mate on the hundredth half-move
+stands. At depth zero the quiescence search takes over: out of check it stands pat on the
+evaluation and tries the captures by MVV-LVA, skipping those that SEE puts below the threshold of
+the policy; in check it tries every evasion, and a position without one is mate. It uses neither
+the transposition table nor draw detection, and its nodes count like the others.
+
+`Searcher::new` takes the size of the transposition table in megabytes: the largest power of two of
+12-byte entries that fits, found by the low bits of the key and checked by its high 32 bits
+([ADR 0036](docs/en/decisions/0036-transposition-table-entries-and-replacement.md)). An entry is
+replaced unless it holds a deeper position of the same search; mate scores are stored as their
+distance from the position. Outside the principal variation, an entry searched at least as deep
+ends the node when its bound settles the window. `MovePicker` yields the moves of a node in the
+order of [ADR 0037](docs/en/decisions/0037-move-ordering-killers-and-history.md): the table move
+when it is legal, the captures that SEE keeps by MVV-LVA, two killer moves of the ply, the other
+quiet moves by history, and the captures that SEE loses, generating each stage only when it is
+reached. The tables carry over to the next search, which starts a new generation of the
+transposition table and forgets the killer moves; `Searcher::clear` empties them all, so a cleared
+searcher repeats a search exactly.
+
+`crates/beast-search/examples/bench.rs` is the regression bench, which `cargo xtask bench` runs in
+release and CI runs as a job of its own: 12 positions, the six perft positions and six middlegame
+positions, each searched to depth 6 with `ClassicalEval` and `ClassicalPolicy` and the tables
+cleared before it ([ADR 0040](docs/en/decisions/0040-regression-bench-as-an-example.md),
+[ADR 0042](docs/en/decisions/0042-bench-at-a-fixed-depth.md)). Its last line,
+`bench: <total> nodes`, is the fingerprint of the search: the same on every machine and in debug
+and release, and different after any change to the tree the search visits. `beast-eval` with its
+default features is a dev-dependency of `beast-search` for the bench alone; dev-dependencies never
+reach the library, so `cargo check -p beast-search` still builds it with the trait only.

@@ -47,6 +47,25 @@ impl Score {
         Self(MATE - ply.get() as i32)
     }
 
+    /// The score of `value`: centipawns, or a mate for a value within `Ply::MAX` of `±32 000`;
+    /// `None` beyond `±32 000` (ADR 0041). Unlike [`Score::cp`] it does not clamp, so
+    /// `Score::from_raw(s.get()) == Some(s)` for every score.
+    #[must_use]
+    pub const fn from_raw(value: i32) -> Option<Self> {
+        if value >= -MATE && value <= MATE {
+            Some(Self(value))
+        } else {
+            None
+        }
+    }
+
+    /// The value of the score: centipawns, or `±(32 000 - ply)` for a mate (ADR 0041). Use
+    /// [`Score::is_mate`] to tell the two apart.
+    #[must_use]
+    pub const fn get(self) -> i32 {
+        self.0
+    }
+
     /// Whether the score is a forced mate for either side.
     #[must_use]
     pub const fn is_mate(self) -> bool {
@@ -126,8 +145,33 @@ mod tests {
         assert!(Score::cp(i32::MAX) < Score::mate_in(Ply::MAX));
     }
 
+    /// `from_raw` accepts every value within ±32 000, refuses the next one, and reads the mate
+    /// range as mates.
+    #[test]
+    fn raw_values() {
+        assert_eq!(Score::from_raw(32_000), Some(Score::mate_in(Ply::ZERO)));
+        assert_eq!(Score::from_raw(-32_000), Some(-Score::mate_in(Ply::ZERO)));
+        assert_eq!(Score::from_raw(32_001), None);
+        assert_eq!(Score::from_raw(-32_001), None);
+        assert_eq!(Score::from_raw(0), Some(Score::DRAW));
+        assert_eq!(Score::mate_in(Ply::MAX).get(), 31_745);
+        assert!(Score::from_raw(31_745).is_some_and(Score::is_mate));
+        assert!(Score::from_raw(31_744).is_some_and(|s| !s.is_mate()));
+        assert_eq!(Score::cp(-250).get(), -250);
+    }
+
     proptest! {
         #![proptest_config(crate::test_support::config())]
+
+        /// Every score reads back from its value, centipawns and mates alike.
+        #[test]
+        fn raw_values_round_trip(centipawns in any::<i32>(), n in 0..=Ply::MAX.get(), mated: bool) {
+            let ply = Ply::new(n).unwrap_or(Ply::MAX);
+            let mate = if mated { -Score::mate_in(ply) } else { Score::mate_in(ply) };
+            for score in [Score::cp(centipawns), mate] {
+                prop_assert_eq!(Score::from_raw(score.get()), Some(score));
+            }
+        }
 
         /// No centipawn value reads as a mate or reaches a mate score of either sign.
         #[test]

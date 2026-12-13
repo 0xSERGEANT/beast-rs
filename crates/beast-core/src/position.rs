@@ -212,6 +212,25 @@ impl Position {
         })
     }
 
+    /// The squares that the piece moved by `mv` attacks from the destination of `mv` on the board
+    /// after `mv`: the promoted piece for a promotion, the king for castling (ADR 0039). A slider
+    /// attacks through the square it has left. Empty when no piece stands on the origin of `mv`.
+    ///
+    /// The search computes `MoveFacts::hits_king_zone` with it before it makes the move.
+    #[must_use]
+    pub fn attacks_after(&self, mv: Move) -> SquareSet {
+        let Some(piece) = self.board.piece_on(mv.from()) else {
+            return SquareSet::EMPTY;
+        };
+        let piece = mv
+            .promotion()
+            .map_or(piece, |kind| Piece::new(piece.color(), kind));
+        // The square a piece stands on never blocks its own attacks, so only the origin it leaves
+        // changes the occupancy that matters.
+        let occupied = self.board.occupied() & !Bitboard::from_square(mv.from());
+        piece_attacks(piece, mv.to(), occupied).to_square_set()
+    }
+
     /// The pieces of `by` that attack `sq`.
     #[must_use]
     pub fn attackers_to(&self, sq: Square, by: Color) -> SquareSet {
@@ -558,6 +577,34 @@ mod tests {
         }
     }
 
+    /// A slider attacks through the square it has left, a promotion attacks as the promoted
+    /// piece, castling as the king on its new square, and an empty origin attacks nothing.
+    #[test]
+    fn attacks_after_moves() {
+        let rook = position("4k3/8/8/8/R7/8/8/4K3 w - - 0 1");
+        let down = Move::new(sq("a4"), sq("a2"));
+        assert_eq!(
+            rook.attacks_after(down),
+            set(&[
+                "a1", "a3", "a4", "a5", "a6", "a7", "a8", "b2", "c2", "d2", "e2", "f2", "g2", "h2"
+            ])
+        );
+        let pawn = position("4k3/1P6/8/8/8/8/8/4K3 w - - 0 1");
+        let knight = Move::new_promotion(sq("b7"), sq("b8"), PieceKind::Knight);
+        let knight = knight.unwrap_or_else(|| panic!("a knight promotion"));
+        assert_eq!(pawn.attacks_after(knight), set(&["a6", "c6", "d7"]));
+        let castle = position("4k3/8/8/8/8/8/8/4K2R w K - 0 1");
+        let short = Move::new_castling(sq("e1"), sq("g1"));
+        assert_eq!(
+            castle.attacks_after(short),
+            set(&["f1", "h1", "f2", "g2", "h2"])
+        );
+        assert_eq!(
+            rook.attacks_after(Move::new(sq("b4"), sq("b5"))),
+            SquareSet::EMPTY
+        );
+    }
+
     /// The king zone is the king square and its neighbors: nine squares in the middle, six on an
     /// edge, four in a corner, and the mirrored zone in the mirrored position.
     #[test]
@@ -883,6 +930,25 @@ mod tests {
             _ => value.to_string(),
         };
         fields.join(" ")
+    }
+
+    proptest! {
+        #![proptest_config(crate::test_support::config())]
+
+        /// For every legal move of random positions, the attacks after the move are the attacks
+        /// from its destination once the move is made (ADR 0039).
+        #[test]
+        fn attacks_after_match_the_made_move(mut pos in crate::test_support::positions()) {
+            let mut moves = MoveList::new();
+            pos.generate::<All>(&mut moves);
+            for mv in moves.iter() {
+                let predicted = pos.attacks_after(mv);
+                pos.make_move(mv);
+                let actual = pos.attacks_from(mv.to());
+                pos.unmake_move();
+                prop_assert_eq!(predicted, actual, "{} in {:?}", mv.to_uci(), pos);
+            }
+        }
     }
 
     proptest! {
