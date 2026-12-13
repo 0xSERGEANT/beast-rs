@@ -287,13 +287,13 @@ names `ClassicalEval`. The search reads the position only through the Position A
 | `lib.rs` | the public API |
 | `policy.rs` | `SearchPolicy`, `MoveFacts` and `ClassicalPolicy` |
 | `driver.rs` | `Searcher`, `Limits`, `SearchResult`, `IterationInfo`, `SearchObserver`, and iterative deepening |
-| `pvs.rs` | principal variation search, the limits of one search, draws by the rules and mate scores |
+| `pvs.rs` | principal variation search, the limits of one search, draws by the rules, mate scores and null-move pruning |
 | `qsearch.rs` | the quiescence search |
 | `tt.rs` | the transposition table |
 | `ordering.rs` | `MovePicker`, the order of the moves of a node |
 | `tables.rs` | the killer moves, the history, and every table of a searcher together |
 | `tactics.rs` | test only: mates in one to three moves and tactics, against an exhaustive search for mates that uses only the move generator |
-| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns a configured threshold, and an observer that keeps every report |
+| `testing.rs` | test only: an evaluation by material alone, a policy that records its calls and returns configured answers, `NoPruning`, the classical policy with every pruning refused, and an observer that keeps every report |
 
 `SearchPolicy` is the extension point through which a style changes the search: every method has
 the default of the classical engine, so `ClassicalPolicy` holds no code, and a style overrides
@@ -304,7 +304,11 @@ passes `MoveFacts`, which it computes before making the move: whether the move c
 check, keeps its material by SEE, and attacks the opponent's king zone, the last by
 `Position::attacks_after`
 ([ADR 0039](docs/en/decisions/0039-attacks-after-a-move-in-the-position-api.md)); the policy never
-sees the position. `qsearch_see_threshold` is the only pruning decision so far.
+sees the position. `qsearch_see_threshold` decides the SEE pruning of the quiescence search, and
+`allow_null_move`, given the depth left since a null move plays no move, decides null-move pruning
+([ADR 0051](docs/en/decisions/0051-policy-hooks-for-pruning.md)). A test policy that refuses every
+pruning visits the nodes that the search visited before pruning, counted then, so each heuristic
+is shown to stay out of the way when the policy says no.
 
 `Searcher::search` deepens one ply at a time and reports every completed iteration to its
 `SearchObserver`; the result is that of the last completed iteration
@@ -320,6 +324,17 @@ stands. At depth zero the quiescence search takes over: out of check it stands p
 evaluation and tries the captures by MVV-LVA, skipping those that SEE puts below the threshold of
 the policy; in check it tries every evasion, and a position without one is mate. It uses neither
 the transposition table nor draw detection, and its nodes count like the others.
+
+Null-move pruning ([ADR 0052](docs/en/decisions/0052-null-move-pruning.md)) comes after the table
+probe. A node outside the principal variation, not in check, not reached by a null move, with at
+least 3 plies left and a knight, bishop, rook or queen of the side to move, whose beta is no mate
+score and whose static evaluation is at least beta, asks `allow_null_move`; if allowed, it passes with `make_null`, counted as a
+node, and searches the position with the null window just below beta to the depth left less
+1 + R, R = 3 + depth / 4, which reaches the quiescence search at depth zero or below. A score of at
+least beta ends the node, with beta in place of a mate score since a pass proves no mate, and
+nothing is stored in the table; a lower score lets the node search its moves as before. Pawn
+endings never pass, which keeps their zugzwangs; a zugzwang with pieces on the board can still
+mislead the search.
 
 `Searcher::new` takes the size of the transposition table in megabytes: the largest power of two of
 12-byte entries that fits, found by the low bits of the key and checked by its high 32 bits

@@ -1,12 +1,12 @@
 //! Principal variation search: negamax with null windows after the first move, draws by the
-//! rules at every node but the root, and mates scored by their distance from the root
-//! (ADR 0035, ADR 0038).
+//! rules at every node but the root, mates scored by their distance from the root (ADR 0035,
+//! ADR 0038), and null-move pruning (ADR 0052).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use beast_core::position::{All, Position};
-use beast_core::types::{Color, Depth, Move, MoveList, Ply, Score};
+use beast_core::types::{Color, Depth, Move, MoveList, PieceKind, Ply, Score, SquareSet};
 use beast_eval::Evaluator;
 
 use crate::SearchPolicy;
@@ -19,6 +19,9 @@ const CHECK_EVERY: u64 = 1024;
 
 /// The halfmove clock at which the fifty-move rule draws.
 const FIFTY_MOVES: u16 = 100;
+
+/// The least depth left at which a node tries a null move (ADR 0052).
+const NULL_MOVE_DEPTH: Depth = Depth::new(3);
 
 /// A bound beyond every score the search returns: a mate at the root itself.
 pub(crate) const INFINITY: Score = Score::mate_in(Ply::ZERO);
@@ -159,10 +162,16 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
     }
 
     /// The score of `pos` within `alpha` and `beta` at `depth` remaining and `ply` from the
-    /// root, and its principal variation in `line`. Fail-soft: the score may lie outside the
-    /// window. Outside the principal variation, an entry of the transposition table searched at
-    /// least as deep ends the node when its bound settles the window. Meaningless once
+    /// root, and its principal variation in `line`; `after_null` tells that a null move led to
+    /// `pos`. Fail-soft: the score may lie outside the window. Outside the principal variation, an
+    /// entry of the transposition table searched at least as deep ends the node when its bound
+    /// settles the window, and so does a null move that fails high (ADR 0052). Meaningless once
     /// [`Search::stopped`] is set.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the window, the depth, the line and the last move are the state of one recursive \
+                  call"
+    )]
     fn pvs(
         &mut self,
         pos: &mut Position,
@@ -171,6 +180,7 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         alpha: Score,
         beta: Score,
         line: &mut Vec<Move>,
+        after_null: bool,
     ) -> Score {
         line.clear();
         if is_draw(pos, ply) {
@@ -187,6 +197,21 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
             && settles(&entry, depth, alpha, beta)
         {
             return entry.score;
+        }
+        if null_window
+            && !after_null
+            && !beta.is_mate()
+            && may_pass(pos, depth)
+            && self.eval.evaluate(pos) >= beta
+            && self.policy.allow_null_move(depth)
+        {
+            let Some(score) = self.null_move(pos, depth, ply, beta) else {
+                // A limit stopped the search: the score is never used.
+                return Score::DRAW;
+            };
+            if score >= beta {
+                return null_cutoff(score, beta);
+            }
         }
         let us = pos.side_to_move();
         let mut picker = MovePicker::new(
@@ -237,6 +262,32 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         best
     }
 
+    /// The score of passing the turn in `pos`, from the side to move, searched with the null
+    /// window just below `beta` to `depth` reduced by 1 + R, R = 3 + depth / 4 (ADR 0052). `None`
+    /// when a limit stops the search.
+    fn null_move(
+        &mut self,
+        pos: &mut Position,
+        depth: Depth,
+        ply: Ply,
+        beta: Score,
+    ) -> Option<Score> {
+        if !self.enter() {
+            return None;
+        }
+        // Invariant: `pvs` stops at `Ply::MAX`, so a child of a searched node has a ply.
+        let next = ply.next().expect("a searched node is below Ply::MAX");
+        let reduced = depth - Depth::ONE - Depth::new(3 + depth.get() / 4);
+        let mut line = Vec::new();
+        pos.make_null();
+        let score = -self.pvs(pos, reduced, next, -beta, above(-beta), &mut line, true);
+        pos.unmake_null();
+        if self.stopped {
+            return None;
+        }
+        Some(score)
+    }
+
     /// Records the quiet move `mv` of `us` that caused a cutoff at `depth` and `ply`: it becomes
     /// a killer move and gains history, and the quiet moves searched before it lose history.
     fn reward(&mut self, us: Color, mv: Move, before: &MoveList, depth: Depth, ply: Ply) {
@@ -274,11 +325,11 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         let depth = depth - Depth::ONE;
         pos.make_move(mv);
         let score = if first {
-            -self.pvs(pos, depth, next, -beta, -alpha, line)
+            -self.pvs(pos, depth, next, -beta, -alpha, line, false)
         } else {
-            let null = -self.pvs(pos, depth, next, -above(alpha), -alpha, line);
+            let null = -self.pvs(pos, depth, next, -above(alpha), -alpha, line, false);
             if null > alpha && null < beta && !self.stopped {
-                -self.pvs(pos, depth, next, -beta, -alpha, line)
+                -self.pvs(pos, depth, next, -beta, -alpha, line, false)
             } else {
                 null
             }
@@ -331,6 +382,29 @@ pub(crate) fn is_draw(pos: &Position, ply: Ply) -> bool {
         || (pos.halfmove_clock() >= FIFTY_MOVES && !is_mated(pos))
 }
 
+/// Whether `pos`, with `depth` plies left, meets the rules of null-move pruning that need no
+/// evaluation (ADR 0052): enough depth, the side to move not in check, and a piece other than
+/// pawns and its king, without which a zugzwang is too likely.
+fn may_pass(pos: &Position, depth: Depth) -> bool {
+    let us = pos.side_to_move();
+    depth >= NULL_MOVE_DEPTH
+        && !pos.in_check()
+        && [
+            PieceKind::Knight,
+            PieceKind::Bishop,
+            PieceKind::Rook,
+            PieceKind::Queen,
+        ]
+        .into_iter()
+        .any(|kind| pos.pieces(us, kind) != SquareSet::EMPTY)
+}
+
+/// The score of a node cut by a null move that scored `score`, at least `beta`: the score, or
+/// `beta` when it is a mate, since a pass proves no mate (ADR 0052).
+fn null_cutoff(score: Score, beta: Score) -> Score {
+    if score.is_mate() { beta } else { score }
+}
+
 /// Whether the table entry `entry` gives the score of a search to `depth` within `alpha` and
 /// `beta`: it was searched at least as deep, and it is exact or its bound lies beyond the window.
 fn settles(entry: &Probe, depth: Depth, alpha: Score, beta: Score) -> bool {
@@ -372,7 +446,7 @@ pub(crate) fn above(score: Score) -> Score {
 mod tests {
     use super::*;
     use crate::ClassicalPolicy;
-    use crate::testing::{MaterialEval, RecordingPolicy, position};
+    use crate::testing::{MaterialEval, NoPruning, RecordingPolicy, position};
 
     /// `plies` as a `Ply`.
     fn ply(plies: u16) -> Ply {
@@ -555,6 +629,281 @@ mod tests {
         }
     }
 
+    /// The search of `fen` to `depth` with the classical evaluation and `policy`.
+    fn classical<P: SearchPolicy>(fen: &str, depth: i32, policy: P) -> crate::SearchResult {
+        let mut searcher = crate::Searcher::new(beast_eval::ClassicalEval::default(), policy, 1);
+        let limits = crate::Limits {
+            depth: Some(Depth::new(depth)),
+            ..crate::Limits::default()
+        };
+        searcher.search(
+            &mut position(fen),
+            &limits,
+            &AtomicBool::new(false),
+            &mut (),
+        )
+    }
+
+    /// A policy that refuses every pruning makes the search visit the very nodes, and find the
+    /// very scores and moves, of the version before pruning, counted with it (ADR 0051).
+    #[test]
+    fn no_pruning_is_the_search_before_pruning() {
+        let cases = [
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                74_814,
+                91,
+                "c3d5",
+            ),
+            (
+                "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N1P/PP1P1PP1/RNBQR1K1 b - - 0 9",
+                38_994,
+                10,
+                "a6a5",
+            ),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                104_536,
+                24,
+                "e2a6",
+            ),
+        ];
+        for (fen, nodes, score, best) in cases {
+            let result = classical(fen, 5, NoPruning);
+            assert_eq!(result.nodes, nodes, "{fen}");
+            assert_eq!(result.score, Score::cp(score), "{fen}");
+            assert_eq!(
+                result.best.map(Move::to_uci).as_deref(),
+                Some(best),
+                "{fen}"
+            );
+            let refused = classical(fen, 5, RecordingPolicy::with_null_move(false));
+            assert_eq!(refused.nodes, nodes, "{fen}");
+        }
+    }
+
+    /// Null-move pruning asks the policy, only with at least three plies left, and cuts the tree
+    /// when it may.
+    #[test]
+    fn null_move_asks_the_policy() {
+        let fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
+        let policy = RecordingPolicy::with_null_move(true);
+        let mut searcher = crate::Searcher::new(beast_eval::ClassicalEval::default(), &policy, 1);
+        let limits = crate::Limits {
+            depth: Some(Depth::new(5)),
+            ..crate::Limits::default()
+        };
+        let pruned = searcher.search(
+            &mut position(fen),
+            &limits,
+            &AtomicBool::new(false),
+            &mut (),
+        );
+        let calls = policy.null_calls.borrow();
+        assert!(!calls.is_empty());
+        assert!(
+            calls.iter().all(|&depth| depth >= Depth::new(3)),
+            "{calls:?}"
+        );
+        assert!(pruned.nodes < 74_814, "{}", pruned.nodes);
+    }
+
+    /// The tree of the search with null-move pruning and no other pruning, to depth 6: its nodes,
+    /// score and move, recorded when the heuristic was added, change with any of its rules.
+    #[test]
+    fn null_move_tree() {
+        let cases = [
+            (
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+                63_650,
+                104,
+                "c3d5",
+            ),
+            (
+                "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N1P/PP1P1PP1/RNBQR1K1 b - - 0 9",
+                77_513,
+                8,
+                "c8b7",
+            ),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                249_871,
+                24,
+                "e2a6",
+            ),
+        ];
+        for (fen, nodes, score, best) in cases {
+            let result = classical(fen, 6, RecordingPolicy::with_null_move(true));
+            assert_eq!(
+                (result.nodes, result.score, result.best.map(Move::to_uci)),
+                (nodes, Score::cp(score), Some(best.to_owned())),
+                "{fen}"
+            );
+        }
+    }
+
+    /// The rules of a null move that need no evaluation: three plies left, not in check, and a
+    /// piece of the side to move other than pawns and its king.
+    #[test]
+    fn rules_of_a_null_move() {
+        let depth = Depth::new(3);
+        assert!(may_pass(&Position::startpos(), depth));
+        assert!(!may_pass(&Position::startpos(), Depth::new(2)));
+        // Black, with a knight, is in check from the bishop on b5, but not from one on c5.
+        assert!(!may_pass(
+            &position("4k3/8/8/1B6/8/8/8/n3K3 b - - 0 1"),
+            depth
+        ));
+        assert!(may_pass(
+            &position("4k3/8/8/2B5/8/8/8/n3K3 b - - 0 1"),
+            depth
+        ));
+        // Black has only pawns, though White has a rook.
+        assert!(!may_pass(
+            &position("4k3/4p3/8/8/8/8/8/R3K3 b - - 0 1"),
+            depth
+        ));
+        assert!(may_pass(
+            &position("4k3/4p3/8/8/8/8/8/R3K3 w - - 0 1"),
+            depth
+        ));
+        for piece in ["n", "b", "r", "q"] {
+            let fen = format!("4k3/4p3/{piece}7/8/8/8/8/4K3 b - - 0 1");
+            assert!(may_pass(&position(&fen), depth), "{fen}");
+        }
+    }
+
+    /// An evaluation that finds the side to move a rook ahead in every position, so that both
+    /// sides would pass in turn if the search let them.
+    #[derive(Copy, Clone, Debug, Default)]
+    struct AlwaysAhead;
+
+    /// Five hundred centipawns for the side to move.
+    impl Evaluator for AlwaysAhead {
+        fn evaluate(&mut self, _pos: &Position) -> Score {
+            Score::cp(500)
+        }
+    }
+
+    /// A node reached by a null move tries none itself; another node with the same position and
+    /// window does. With three plies left, no node below either has the depth to try one. The
+    /// pass itself marks the node it searches.
+    #[test]
+    fn no_null_move_after_a_null_move() {
+        for after_null in [false, true] {
+            let mut pos = Position::startpos();
+            let policy = RecordingPolicy::with_null_move(true);
+            let mut eval = AlwaysAhead;
+            let mut tables = Tables::new(0);
+            let stop = AtomicBool::new(false);
+            let mut search = Search::new(
+                &mut eval,
+                &policy,
+                &mut tables,
+                Color::White,
+                Budget::new(None, None, &stop),
+            );
+            let beta = Score::cp(100);
+            let mut line = Vec::new();
+            search.pvs(
+                &mut pos,
+                Depth::new(3),
+                ply(1),
+                Score::cp(99),
+                beta,
+                &mut line,
+                after_null,
+            );
+            let expected = if after_null {
+                vec![]
+            } else {
+                vec![Depth::new(3)]
+            };
+            assert_eq!(*policy.null_calls.borrow(), expected, "{after_null}");
+        }
+        // The pass of a node with nine plies left searches three plies below it, where the same
+        // node would try a null move if the pass did not mark it.
+        let mut pos = Position::startpos();
+        let policy = RecordingPolicy::with_null_move(true);
+        let mut eval = AlwaysAhead;
+        let mut tables = Tables::new(0);
+        let stop = AtomicBool::new(false);
+        let mut search = Search::new(
+            &mut eval,
+            &policy,
+            &mut tables,
+            Color::White,
+            Budget::new(None, None, &stop),
+        );
+        let score = search.null_move(&mut pos, Depth::new(9), ply(1), Score::cp(100));
+        assert!(score.is_some());
+        assert!(policy.null_calls.borrow().is_empty());
+    }
+
+    /// A node whose beta is a mate score tries no null move, since cutting it with beta would
+    /// claim a mate nearer the root than the node, which the table cannot store; a node whose beta
+    /// is one centipawn less does.
+    #[test]
+    fn no_null_move_against_a_mate_bound() {
+        for (beta, calls) in [
+            (-Score::mate_in(ply(2)), 0),
+            (Score::from_raw(-31_000).unwrap_or(Score::DRAW), 1),
+        ] {
+            let mut pos = Position::startpos();
+            let policy = RecordingPolicy::with_null_move(true);
+            let mut eval = AlwaysAhead;
+            let mut tables = Tables::new(0);
+            let stop = AtomicBool::new(false);
+            let mut search = Search::new(
+                &mut eval,
+                &policy,
+                &mut tables,
+                Color::White,
+                Budget::new(None, None, &stop),
+            );
+            let alpha = Score::from_raw(beta.get() - 1).unwrap_or(beta);
+            let mut line = Vec::new();
+            search.pvs(
+                &mut pos,
+                Depth::new(3),
+                ply(10),
+                alpha,
+                beta,
+                &mut line,
+                false,
+            );
+            assert_eq!(policy.null_calls.borrow().len(), calls, "{beta:?}");
+        }
+    }
+
+    /// A null move that fails high with a mate score cuts the node with beta instead.
+    #[test]
+    fn null_move_proves_no_mate() {
+        let beta = Score::cp(50);
+        assert_eq!(null_cutoff(Score::cp(80), beta), Score::cp(80));
+        assert_eq!(null_cutoff(Score::mate_in(ply(7)), beta), beta);
+    }
+
+    /// In a pawn ending no null move is tried, so the search is the one without pruning: the
+    /// mutual zugzwang keeps the score that depends on who is to move.
+    #[test]
+    fn pawn_zugzwang() {
+        for fen in [
+            "8/8/8/4k3/4P3/4K3/8/8 w - - 0 1",
+            "8/8/8/4k3/4P3/4K3/8/8 b - - 0 1",
+        ] {
+            let policy = RecordingPolicy::with_null_move(true);
+            let pruned = classical(fen, 9, &policy);
+            assert!(policy.null_calls.borrow().is_empty(), "{fen}");
+            let plain = classical(fen, 9, NoPruning);
+            assert_eq!(
+                (pruned.score, pruned.best, pruned.nodes),
+                (plain.score, plain.best, plain.nodes),
+                "{fen}"
+            );
+        }
+    }
+
     /// The principal variation search scores the root as plain minimax does, and visits fewer
     /// nodes for all its iterations than minimax does for the last one alone; a second search
     /// with the transposition table of the first still does.
@@ -592,7 +941,8 @@ mod tests {
             let expected = minimax(&mut reference, &mut pos, depth, 0, &mut nodes);
             // The nodes of the quiescence searches at the leaves, the root of `reference` aside.
             nodes += reference.nodes() - 1;
-            let mut searcher = crate::Searcher::new(NoisyEval, ClassicalPolicy, 1);
+            // Pruning gives up the exact score by design; without it the search keeps it.
+            let mut searcher = crate::Searcher::new(NoisyEval, NoPruning, 1);
             let limits = crate::Limits {
                 depth: Some(Depth::new(depth)),
                 ..crate::Limits::default()

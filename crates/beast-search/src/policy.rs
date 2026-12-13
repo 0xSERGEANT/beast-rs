@@ -2,7 +2,7 @@
 //! [`MoveFacts`] it decides on, and [`ClassicalPolicy`], the classical engine.
 
 use beast_core::position::Position;
-use beast_core::types::{Color, Move, Score, SquareSet};
+use beast_core::types::{Color, Depth, Move, Score, SquareSet};
 
 /// What the search knows about a move before it makes it, so that a policy decides without
 /// looking at the position.
@@ -53,6 +53,13 @@ pub trait SearchPolicy {
     fn draw_score(&self, us: Color) -> Score {
         let _ = us;
         Score::DRAW
+    }
+
+    /// Whether a node with `depth` plies left, where the rules of null-move pruning would try a
+    /// null move, tries it (ADR 0051, ADR 0052). The default is `true`: every such node does.
+    fn allow_null_move(&self, depth: Depth) -> bool {
+        let _ = depth;
+        true
     }
 }
 
@@ -129,6 +136,14 @@ mod tests {
             ClassicalPolicy.qsearch_see_threshold(&MoveFacts::default()),
             0
         );
+    }
+
+    /// The classical engine tries a null move wherever the rules allow one.
+    #[test]
+    fn classical_allows_null_moves() {
+        for depth in [3, 8, 40] {
+            assert!(ClassicalPolicy.allow_null_move(Depth::new(depth)));
+        }
     }
 
     /// The classical engine scores a draw as zero for both sides.

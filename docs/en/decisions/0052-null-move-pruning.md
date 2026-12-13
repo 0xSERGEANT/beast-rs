@@ -30,13 +30,17 @@ more from a shallower pass while a shallow one keeps enough depth to see a threa
 
 * A node tries a null move when all of these hold: it is not a node of the principal variation;
   the side to move is not in check; the move that led to it was not a null move; the side to move
-  has a piece other than pawns and its king; the remaining depth is at least 3; the static
-  evaluation is at least beta; and `allow_null_move(depth)` of the policy is `true` (ADR 0051).
+  has a piece other than pawns and its king; the remaining depth is at least 3; beta is not a mate
+  score; the static evaluation is at least beta; and `allow_null_move(depth)` of the policy is
+  `true` (ADR 0051).
 * The search plays `make_null`, searches the position with the window (−beta, −beta + 1) to
   depth − 1 − R, where R = 3 + depth / 4 in whole plies, with the quiescence search when that depth
   is 0 or less, and plays `unmake_null`.
 * A score of at least beta ends the node with that score, or with beta when it is a mate score,
-  since a pass proves no mate. There is no verification search.
+  since a pass proves no mate. Beta is never a mate score here, since a bound of the window is
+  no mate the node can claim: a mate that a node only bounds could be nearer the root than the
+  node itself, which no search reaches and the transposition table cannot store. There is no
+  verification search.
 
 ### Consequences
 
