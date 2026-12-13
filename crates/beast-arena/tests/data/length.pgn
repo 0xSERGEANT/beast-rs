@@ -1,0 +1,34 @@
+[Event "Game length: from the start position, without a FEN"]
+[Round "1"]
+[White "a"]
+[Black "b"]
+[Result "1/2-1/2"]
+
+1. d4 d5 2. c4 e6 1/2-1/2
+
+[Event "Game length: Black moves first"]
+[Round "1"]
+[White "b"]
+[Black "a"]
+[Result "1/2-1/2"]
+[FEN "4k3/8/8/8/8/8/8/4K3 b - - 0 1"]
+
+1... Kd7 2. Ke2 Kc6 1/2-1/2
+
+[Event "Game length: plies, not move numbers"]
+[Round "2"]
+[White "a"]
+[Black "b"]
+[Result "1/2-1/2"]
+[FEN "4k3/8/8/8/8/8/8/4K3 w - - 10 40"]
+
+40. Kd2 Kd8 1/2-1/2
+
+[Event "Game length: no move at all"]
+[Round "2"]
+[White "b"]
+[Black "a"]
+[Result "1/2-1/2"]
+[FEN "4k3/8/8/8/8/8/8/4K3 w - - 0 1"]
+
+1/2-1/2

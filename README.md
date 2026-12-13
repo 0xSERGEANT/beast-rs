@@ -51,6 +51,30 @@ WSL:
 wsl --cd "%CD%" -- /home/<user>/fastchess/fastchess %*
 ```
 
+## Running an experiment
+
+The experiments of section 12 of the design doc are TOML files in
+[`crates/beast-arena/experiments/`](crates/beast-arena/experiments): `e1.toml`, the aggression
+scale, `e2.toml`, the ablation of each parameter, and `e3.toml`, the games against Stockfish. One
+command reproduces an experiment from the workspace root; it needs fastchess in `FASTCHESS`, as
+above, and for `e3.toml` a Stockfish executable in `STOCKFISH`:
+
+```bash
+FASTCHESS=$PWD/fastchess/fastchess cargo xtask experiment crates/beast-arena/experiments/e1.toml
+```
+
+It builds the engine and the arena in release, writes the plan and the style profiles of every
+configuration to `target/arena/e1/`, plays every match there, one PGN per match, replays every
+game to count the style metrics into `games.csv`, a row per game, and `metrics.csv`, a row per
+match, and computes the Elo of every match with its 95% interval under the pentanomial model and
+the metrics with theirs into `stats.csv`, with a chart for each, `elo.svg`, `sacrifice_rate.svg`,
+`king_pressure.svg`, `decisiveness.svg` and `length.svg`. `target/arena/e1/report.html` puts it all
+on one page that opens in any browser without a network: the plan, the charts and a table of every
+match, in a light or a dark theme chosen with its Auto, Light and Dark switch. Each stage
+can also be run alone, as `target/release/beast-arena plan <file>`, `run <file>`,
+`metrics <file>` or `stats <file>` (see
+[ARCHITECTURE.md](ARCHITECTURE.md#experimental-arena)).
+
 ## Development
 
 Requires [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml`, with the
@@ -68,6 +92,7 @@ command.
 | `cargo xtask bench` | runs the regression bench of `beast-search` in release: 12 positions searched to depth 6 with the classical evaluation, the tables cleared before each; it prints the nodes, best move and score of each and then `bench: <total> nodes`, the fingerprint of the search, the same on every machine, and fails unless the total is the one in `crates/beast-search/bench.txt` ([ADR 0050](docs/en/decisions/0050-bench-fingerprint-in-a-file.md), [ADR 0040](docs/en/decisions/0040-regression-bench-as-an-example.md), [ADR 0042](docs/en/decisions/0042-bench-at-a-fixed-depth.md)) |
 | `cargo xtask match` | builds `beast-uci` in release and has fastchess play it against itself: 20 games at 8 s + 0.08 s a move, the ten openings of `xtask/data/openings.epd` each with both colors, two at a time, without adjudication, the PGN in `target/match/games.pgn`; then replays every game with `shakmaty` and fails on an illegal move, a game that does not end by checkmate, stalemate, insufficient material, the fifty-move rule or threefold repetition, or a result the final position does not give. Needs `FASTCHESS`, the path of a fastchess v1.8.3-alpha executable ([ADR 0047](docs/en/decisions/0047-self-play-match-with-fastchess.md)) |
 | `cargo xtask sprt <base-ref> [--concurrency N]` | builds `beast-uci` from `<base-ref>` in a `git worktree` and from the working copy, and has fastchess play them from the positions of `xtask/data/sprt.epd` with both colors at 8 s + 0.08 s a move until its SPRT with H0 = 0 Elo and H1 = 5 Elo, logistic, α = β = 0.05, decides, at most 20 000 games, half the logical CPUs at a time by default; judges every game like `cargo xtask match`, writes the PGN and the results to `target/sprt/`, prints the line for the commit message, and exits with 0 only when H1 is accepted. Needs `FASTCHESS`; it takes hours, so CI does not run it ([ADR 0048](docs/en/decisions/0048-sprt-against-the-previous-version.md)) |
+| `cargo xtask experiment <experiment.toml>` | builds `beast-uci` and `beast-arena` in release and runs the stages of the arena on the experiment from the workspace root: `plan`, which writes the plan and the profiles to `target/arena/<name>/`, `run`, which plays every match with fastchess, each position twice with the colors swapped, one PGN per match, `metrics`, which replays every game and writes the sacrifice rate, the king pressure, the decisiveness and the game length to `games.csv` and `metrics.csv`, and `stats`, which writes the Elo of every match with its 95% pentanomial interval and the metrics with theirs to `stats.csv`, draws them as SVG charts in a light and a dark theme, and writes `report.html`, one page with the plan, the charts and the table. Needs `FASTCHESS`, and `STOCKFISH` for Stockfish opponents; it takes hours, so CI does not run it ([ADR 0060](docs/en/decisions/0060-arena-crate-and-one-command.md), [ADR 0061](docs/en/decisions/0061-experiment-format-and-plan.md)) |
 | `cargo xtask coverage` | runs the tests of `beast-core` once under `cargo-llvm-cov`, prints the region, function and line coverage of each file and writes an HTML report to `target/llvm-cov/html/`; no threshold yet. Needs `cargo install cargo-llvm-cov --version 0.9.4 --locked` ([ADR 0029](docs/en/decisions/0029-coverage-with-cargo-llvm-cov.md)) |
 | `cargo xtask fuzz-smoke` | lints the fuzz targets in `fuzz/` and runs each one from an empty corpus with a fixed libFuzzer seed and 200 000 runs; needs `cargo-fuzz` and the nightly named in `fuzz/rust-toolchain.toml` ([ADR 0028](docs/en/decisions/0028-fuzzing-toolchain-and-short-run.md)) |
 

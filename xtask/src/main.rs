@@ -5,6 +5,7 @@ mod arch;
 mod bench;
 mod coverage;
 mod docs;
+mod experiment;
 mod fuzz_smoke;
 mod openings;
 mod perft_deep;
@@ -27,6 +28,9 @@ Commands:
   bench       run the regression bench of beast-search in release and check its node total
   coverage    print the line and region coverage of beast-core and write an HTML report
   docs        check that docs/ua and docs/en mirror each other and links resolve
+  experiment <experiment.toml>
+              build the engine and the arena in release and run the stages of the arena on
+              the experiment (needs FASTCHESS, and STOCKFISH for Stockfish opponents)
   fuzz-smoke  lint the fuzz targets and run each one briefly with a fixed seed (nightly)
   match       play the self-play series with fastchess and judge every game (needs FASTCHESS)
   openings    generate the balanced positions of the SPRT tests in xtask/data/sprt.epd
@@ -53,6 +57,12 @@ fn run() -> Result<()> {
     let rest = args.get(1..).unwrap_or_default();
     if command == Some("sprt") {
         return sprt::run(&workspace_root()?, rest);
+    }
+    if command == Some("experiment") {
+        let [file] = rest else {
+            bail!("`experiment` needs one experiment file\n\n{USAGE}");
+        };
+        return experiment::run(&workspace_root()?, file);
     }
     if let Some(extra) = rest.first() {
         bail!("unexpected argument `{extra}`\n\n{USAGE}");
