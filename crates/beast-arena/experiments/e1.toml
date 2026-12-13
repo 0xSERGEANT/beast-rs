@@ -1,0 +1,31 @@
+# E1, the aggression scale (design doc, section 12; ADR 0061): the levels 0.25, 0.5, 0.75 and 1.0
+# of the axis, each against the same engine at level 0, 2000 games each from all 1000 balanced
+# positions with both colors.
+name = "e1"
+question = "RQ1, RQ2"
+games = 2000
+positions = "xtask/data/sprt.epd"
+seed = 1
+concurrency = 8
+movetime_ms = 50
+timemargin_ms = 100
+
+[[configuration]]
+name = "level-0.25"
+level = 0.25
+
+[[configuration]]
+name = "level-0.5"
+level = 0.5
+
+[[configuration]]
+name = "level-0.75"
+level = 0.75
+
+[[configuration]]
+name = "level-1"
+level = 1.0
+
+[[opponent]]
+name = "level-0"
+level = 0.0

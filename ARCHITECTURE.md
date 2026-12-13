@@ -19,6 +19,7 @@ is not listed, a crate or dependency that is listed but does not exist, and a ty
 | `beast-style` | `beast-core`, `beast-eval`, `beast-search` | lib |
 | `beast-engine` | `beast-core`, `beast-eval`, `beast-search`, `beast-style` | lib |
 | `beast-uci` | `beast-engine` | lib + bin |
+| `beast-arena` | `beast-engine` | bin |
 | `xtask` | — | bin |
 
 ## Fuzzing
@@ -479,7 +480,9 @@ a twentieth of the side's own remaining time, or a fixed node count when `NodesP
 
 The engine re-exports the few types of the lower crates that the protocol layer reads from a
 search: `Depth`, `Move`, `IterationInfo`, `SearchObserver` and `SearchResult`, so that `beast-uci`
-depends on `beast-engine` alone.
+depends on `beast-engine` alone. It also re-exports `StyleProfile` and `Component`, the types of
+`EngineConfig::style`, so that `beast-arena` plans the profiles of the engine without a dependency
+on `beast-style` ([ADR 0060](docs/en/decisions/0060-arena-crate-and-one-command.md)).
 
 ## Layer 7: UCI
 
@@ -551,6 +554,7 @@ in, goes to `target/match/config.json` instead.
 | `src/self_play.rs` | the command, the arguments of fastchess, the check of the openings, and the check of the series |
 | `src/pgn.rs` | the PGN reader and the judge of one game |
 | `src/sprt.rs` | `cargo xtask sprt`, the build of the base version, the arguments of fastchess, and the reading of its results |
+| `src/experiment.rs` | `cargo xtask experiment`, the release build and the stages of the arena |
 
 Fastchess exits with 0 even when an engine crashes, stalls or plays an illegal move; such a game
 just ends with a loss. So the verdict comes from the PGN, replayed with `shakmaty`, which shares no
@@ -590,3 +594,49 @@ command prints the line for the commit message: the hypotheses, the decision, th
 bounds, the Elo difference with its interval, and the games with wins, losses and draws of the new
 version. It exits with 0 only when H1 is accepted. Its unit tests read a decided and an undecided
 output, check the arguments of fastchess, and the command line.
+
+## Experimental arena
+
+`crates/beast-arena` is the binary `beast-arena`, which runs the experiments of section 12 of the
+design doc in stages, each a subcommand that takes the experiment file
+([ADR 0060](docs/en/decisions/0060-arena-crate-and-one-command.md)). It works in the current
+directory, and every stage writes to `target/arena/<name>/`, named by the experiment, and reads
+only what the stage before wrote there, so a stage can be repeated alone and no result is
+committed.
+
+| File in `crates/beast-arena/` | What it holds |
+| --- | --- |
+| `experiments/e1.toml` | E1, the aggression scale: levels 0.25, 0.5, 0.75 and 1.0 against level 0, 2000 games each |
+| `experiments/e2.toml` | E2, the ablation: each of the six parameters alone at 1.0 against level 0, 1000 games each |
+| `experiments/e3.toml` | E3, the opponent strength: levels 0 and 1.0 against Stockfish at `UCI_Elo` 1320, 1600 and 2000, 1000 games each; the levels are temporary until the experiments measure them |
+| `src/main.rs` | the command line and the dispatch to the stages |
+| `src/experiment.rs` | `Experiment`, the experiment file read and checked, with the profile of every engine |
+| `src/plan.rs` | `beast-arena plan`, the `Plan` with its matches, and the profile files |
+| `src/run.rs` | `beast-arena run`, the arguments of fastchess for a match, and the count of its games |
+
+An experiment file names the experiment, its research questions, the games of a match, the
+positions, the seed of fastchess, the games played at once, the time per move and its margin, and
+two lists: the configurations, each a `level` of `StyleProfile::at_level` or a component `only`
+at a `level` of `StyleProfile::only`, and the opponents, each a `level` of the same engine or a
+`stockfish_elo`. A key that is missing or unknown, an odd number of games, a level outside
+[0, 1], an unknown component, an opponent without exactly one kind, and a name used twice or not
+made of letters, digits, `-`, `_` and `.` are refused
+([ADR 0061](docs/en/decisions/0061-experiment-format-and-plan.md)).
+
+`beast-arena plan <experiment.toml>` checks that the positions file holds a position for every
+pair of games and writes `plan.toml`, every configuration against every opponent with its games,
+profile files and PGN, and `profiles/<name>.toml`, the profile of every engine.
+`beast-arena run <experiment.toml> [--engine <path>]` reads that plan and has the fastchess of
+`FASTCHESS` play each match in turn: the configuration with its profile as `StyleFile` against
+the opponent, the engine with its profile or the Stockfish of `STOCKFISH` with
+`UCI_LimitStrength=true`, its `UCI_Elo`, one thread and 16 MB of hash; both at `st` of the time per
+move with its margin, the first `games / 2` positions of the file in order, each twice with the
+colors swapped, `-srand` of the seed, the PGN in SAN to `<match>.pgn` after removing an earlier
+one, and the state of fastchess to `<match>.json`. The engine is `target/release/beast-uci` unless
+`--engine` names another, relative to the current directory. The unit tests read the three
+experiments against section 12 and its 20 000 games, refuse every bad experiment, check the plan,
+its files and the fastchess arguments against the engine and against Stockfish, and the command
+line.
+
+`cargo xtask experiment <experiment.toml>` builds `beast-uci` and `beast-arena` in release and runs
+`plan` and `run` on the experiment from the workspace root.

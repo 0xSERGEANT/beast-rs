@@ -1,0 +1,19 @@
+[package]
+name = "beast-arena"
+description = "Experimental arena of the beast-rs engine: plans, matches, style metrics and Elo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+# `StyleProfile` and `Component`, the profiles of the engine the arena plays (ADR 0060).
+beast-engine = { path = "../beast-engine" }
+# The TOML form of an experiment, a plan and a profile (ADR 0061).
+serde.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true
