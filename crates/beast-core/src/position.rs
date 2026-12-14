@@ -1064,6 +1064,18 @@ mod tests {
                 .value(),
             10
         );
+        assert_eq!(
+            position("4k3/8/8/8/8/8/8/R3K2R w - - 0 1")
+                .game_phase()
+                .value(),
+            4
+        );
+        assert_eq!(
+            position("4k3/8/8/8/8/8/8/1N2KB2 w - - 0 1")
+                .game_phase()
+                .value(),
+            2
+        );
         let promoted = "QQQQkQQQ/8/8/8/8/8/8/4K3 b - - 0 1";
         assert_eq!(position(promoted).game_phase(), Phase::MIDGAME);
     }

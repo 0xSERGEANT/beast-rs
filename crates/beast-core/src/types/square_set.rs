@@ -297,6 +297,11 @@ mod tests {
             set(&[at(File::A, Rank::R2)]).adjacent_files(),
             SquareSet::file(File::B)
         );
+        // Doubled pawns: the fills from e2 and e6 overlap, and the files stay whole.
+        assert_eq!(
+            set(&[at(File::E, Rank::R2), at(File::E, Rank::R6)]).adjacent_files(),
+            SquareSet::file(File::D) | SquareSet::file(File::F)
+        );
         assert_eq!(
             set(&[at(File::H, Rank::R7)]).adjacent_files(),
             SquareSet::file(File::G)

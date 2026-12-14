@@ -622,13 +622,17 @@ mod tests {
         }
     }
 
-    /// Discovered checks, checks by the castling rook and by en passant are seen.
+    /// Discovered checks, checks by the castling rook and by en passant are seen, and castling
+    /// moves no other piece that could give one.
     #[test]
     fn special_checks() {
         let discovered = position("4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1");
         assert!(discovered.gives_check(uci(&discovered, "e4c5")));
         let castle = position("5k2/8/8/8/8/8/8/4K2R w K - 0 1");
         assert!(castle.gives_check(uci(&castle, "e1g1")));
+        // Only the rook moves when castling: nothing else reaches a6 along the diagonal of f1.
+        let quiet_castle = position("8/8/k7/8/8/8/8/4K2R w K - 0 1");
+        assert!(!quiet_castle.gives_check(uci(&quiet_castle, "e1g1")));
         let en_passant = position("8/8/8/1k1pP2R/8/8/8/4K3 w - d6 0 1");
         assert!(en_passant.gives_check(uci(&en_passant, "e5d6")));
         let promotion = position("3k4/1P6/8/8/8/8/8/4K3 w - - 0 1");

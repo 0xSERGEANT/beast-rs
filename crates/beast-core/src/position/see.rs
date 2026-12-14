@@ -267,6 +267,17 @@ mod tests {
         );
     }
 
+    /// A slider aimed at the king through a piece of its own side pins nothing: the rook on h8
+    /// stands behind the white knight on g8, so once Qxc5 moves the queen that pins d7, the knight
+    /// on d7 recaptures and the queen is lost for a pawn.
+    #[test]
+    fn a_slider_behind_its_own_piece_is_no_pinner() {
+        assert_eq!(
+            see("4k1NR/3n4/8/1Qp5/8/8/8/K7 w - - 0 1", "b5c5"),
+            100 - 900
+        );
+    }
+
     /// Castling, en passant and promotions, with and without a capture, are an exchange worth 0.
     #[test]
     fn special_moves_are_worth_zero() {

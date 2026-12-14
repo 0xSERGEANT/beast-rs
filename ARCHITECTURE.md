@@ -239,6 +239,13 @@ crate it changes; the defects and the tests that caught them are listed in
 [docs/en/results.md](docs/en/results.md)
 ([ADR 0069](docs/en/decisions/0069-coverage-threshold-and-bug-lab.md)).
 
+`cargo xtask mutants` runs `cargo-mutants` on the four crates and requires at least 85% of the
+viable mutants of `beast-core` and `beast-eval` to be killed, caught by a failing test or by a
+timeout, while it only reports `beast-search` and `beast-style`; every mutant that survives is
+classified as a gap, closed by a test, as equivalent or as acceptable in
+[docs/en/results.md](docs/en/results.md)
+([ADR 0070](docs/en/decisions/0070-mutation-testing.md)).
+
 `crates/beast-core/tests/perft.rs` counts the leaves of the legal move tree through the public
 API and compares them with the Chess Programming Wiki values for the starting position, Kiwipete
 and positions 3 to 6: depths 1 to 5 in every test run, and the same positions mirrored at depth 4.

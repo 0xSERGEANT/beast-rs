@@ -217,6 +217,86 @@ fail. The table gives each defect, the number of tests that failed and the first
 | `26-repetition-ignored` | The search does not score a repetition as a draw. | `beast-search` | 1 | `pvs::tests::material_and_repetition` |
 | `27-fifty-move-rule-one-move-late` | The fifty-move rule applies one ply late. | `beast-search` | 1 | `pvs::tests::fifty_move_rule` |
 
+## Mutation testing
+
+`cargo xtask mutants` ran `cargo-mutants` 27.1.0 on the four crates at commit `e44e92f`
+([ADR 0070](decisions/0070-mutation-testing.md)). A mutant is killed when a test fails or the tests
+time out under it; the share is that of the viable mutants, without those that do not build.
+
+| Crate | Mutants | Caught | Timed out | Missed | Unviable | Killed | Threshold |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `beast-core` | 1092 | 916 | 26 | 48 | 102 | 95.15% | 85% |
+| `beast-eval` | 181 | 107 | 1 | 1 | 72 | 99.08% | 85% |
+| `beast-search` | 379 | 292 | 20 | 10 | 57 | 96.89% | report only |
+| `beast-style` | 54 | 47 | 0 | 1 | 6 | 97.92% | report only |
+
+Of the 60 missed mutants, 50 are equivalent, no input tells them from the code, 1 is
+acceptable, and 9 were gaps in the tests, each closed by the test named in the table; with those
+tests, the gaps are killed too.
+
+| Where | Mutant | Class | Reason |
+| --- | --- | --- | --- |
+| `beast-core/src/position.rs:190` | `\|` → `^` in `Position::king_zone` | equivalent | the king does not attack its own square, so the two sets are disjoint |
+| `beast-core/src/position.rs:302` | `\|` → `^` in `Position::has_insufficient_material` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:301` | `\|` → `^` in `Position::has_insufficient_material` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:309` | `\|` → `^` in `Position::has_insufficient_material` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:350` | `+` → `*` in `Position::game_phase` | gap | a phase without knights and bishops, or with one of each, was not tested; `game_phase` now checks both |
+| `beast-core/src/position.rs:379` | `\|` → `^` in `Position::attackers` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:380` | `\|` → `^` in `Position::attackers` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:387` | `\|` → `^` in `Position::attackers` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:386` | `\|` → `^` in `Position::attackers` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:385` | `\|` → `^` in `Position::attackers` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:384` | `\|` → `^` in `Position::attackers` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:382` | `\|` → `^` in `Position::attackers` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:405` | `\|` → `^` in `Position::blockers_and_pinners` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:404` | `\|` → `^` in `Position::blockers_and_pinners` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:406` | `\|` → `^` in `Position::blockers_and_pinners` | equivalent | the sets joined are disjoint: different piece kinds, different colors of pawns, or diagonal and straight rays |
+| `beast-core/src/position.rs:413` | `&` → `\|` in `Position::blockers_and_pinners` | gap | no test had a slider aimed at the king through a piece of its own side; `a_slider_behind_its_own_piece_is_no_pinner` now has one |
+| `beast-core/src/position.rs:413` | `&` → `^` in `Position::blockers_and_pinners` | gap | no test had a slider aimed at the king through a piece of its own side; `a_slider_behind_its_own_piece_is_no_pinner` now has one |
+| `beast-core/src/position.rs:443` | `\|` → `^` in `Position::en_passant_capture_is_safe` | equivalent | the en passant target square is always empty, so adding it by exclusive or is adding it |
+| `beast-core/src/position.rs:459` | `==` → `!=` in `Position::compute_key` | equivalent | the key of every position changes by the same constant, so equal positions still have equal keys and the incremental key still matches |
+| `beast-core/src/attacks.rs:62` | `\|` → `^` in `queen_attacks` | equivalent | diagonal and straight rays from one square are disjoint |
+| `beast-core/src/bitboard.rs:84` | `<` → `<=` in `Bitboard::between` | equivalent | at equal squares both orders give the same pair, which returns the empty set |
+| `beast-core/src/board_state.rs:74` | `\|` → `^` in `BoardState::occupied` | equivalent | the pieces of the two colors are disjoint |
+| `beast-core/src/board_state.rs:84` | `\|` → `^` in `BoardState::is_consistent` | equivalent | overlapping kinds make the count of the exclusive or smaller than the sum just as they do for the union |
+| `beast-core/src/zobrist.rs:28` | `side` returns `1` | acceptable | a side key of 1 still tells the sides apart; only the spread of the keys gets worse, which no correctness test can fix |
+| `beast-core/src/position/movegen.rs:142` | `\|` → `^` in `Position::gives_check` | equivalent | the start and end squares of the rook are different squares |
+| `beast-core/src/position/movegen.rs:143` | `^=` → `\|=` in `Position::gives_check` | equivalent | the rook leaves a corner, and a corner square stands between no two other squares, so keeping it occupied blocks no line |
+| `beast-core/src/position/movegen.rs:152` | `^=` → `\|=` in `Position::gives_check` | equivalent | the piece did not attack the enemy king from its start square before the move, and the move only adds a blocker on its lines, so it does not from there after it |
+| `beast-core/src/position/movegen.rs:152` | `^=` → `&=` in `Position::gives_check` | equivalent | the other pieces of the moving kind did not attack the enemy king before the move, and one that does after it attacks along a line through the start square, from which the piece left there attacks it too |
+| `beast-core/src/position/movegen.rs:157` | `==` → `!=` in `Position::gives_check` | gap | no test castled with an enemy king on a diagonal of the rook's new square; `special_checks` now has one |
+| `beast-core/src/position/movegen.rs:158` | `^=` → `\|=` in `Position::gives_check` | equivalent | the rook left in its corner did not attack the enemy king before castling, and after it the king stands next to it on the rank |
+| `beast-core/src/position/movegen.rs:167` | `\|` → `^` in `Position::gives_check` | equivalent | the start and end squares of the rook are different squares |
+| `beast-core/src/position/movegen.rs:165` | `\|` → `^` in `Position::gives_check` | equivalent | the start and end squares of the rook are different squares |
+| `beast-core/src/position/movegen.rs:166` | `\|` → `^` in `Position::gives_check` | equivalent | the start and end squares of the rook are different squares |
+| `beast-core/src/position/movegen.rs:167` | `\|` → `^` in `Position::gives_check` | equivalent | the start and end squares of the rook are different squares |
+| `beast-core/src/position/movegen.rs:216` | `\|` → `^` in `Position::generate_moves` | equivalent | the sets joined are disjoint: own and enemy pieces, or the squares between the king and its checker and the checker itself |
+| `beast-core/src/position/movegen.rs:243` | `\|` → `^` in `Position::generate_moves` | equivalent | the sets joined are disjoint: own and enemy pieces, or the squares between the king and its checker and the checker itself |
+| `beast-core/src/position/see.rs:68` | `\|` → `^` in `Position::see_ge` | equivalent | bishops or rooks and queens are different piece kinds, so the sets are disjoint |
+| `beast-core/src/position/see.rs:69` | `\|` → `^` in `Position::see_ge` | equivalent | bishops or rooks and queens are different piece kinds, so the sets are disjoint |
+| `beast-core/src/types/moves.rs:121` | `\|` → `^` in `Move::pack` | equivalent | the fields of a move are shifted into disjoint bits |
+| `beast-core/src/types/moves.rs:121` | `\|` → `^` in `Move::pack` | equivalent | the fields of a move are shifted into disjoint bits |
+| `beast-core/src/types/moves.rs:121` | `\|` → `^` in `Move::pack` | equivalent | the fields of a move are shifted into disjoint bits |
+| `beast-core/src/types/score.rs:34` | `>` → `>=` in `Score::cp` | equivalent | at the bound itself the clamp gives the bound either way |
+| `beast-core/src/types/score.rs:36` | `<` → `<=` in `Score::cp` | equivalent | at the bound itself the clamp gives the bound either way |
+| `beast-core/src/types/square_set.rs:112` | `\|` → `^` in `SquareSet::adjacent_files` | gap | no test had two squares on one file, whose fills overlap; `adjacent_files_cover_whole_neighbouring_files` now has doubled pawns |
+| `beast-core/src/types/square_set.rs:111` | `\|` → `^` in `SquareSet::adjacent_files` | gap | no test had two squares on one file, whose fills overlap; `adjacent_files_cover_whole_neighbouring_files` now has doubled pawns |
+| `beast-core/src/types/square_set.rs:113` | `\|` → `^` in `SquareSet::adjacent_files` | gap | no test had two squares on one file, whose fills overlap; `adjacent_files_cover_whole_neighbouring_files` now has doubled pawns |
+| `beast-core/src/attacks/reference.rs:81` | `\|` → `^` in `jumps` | equivalent | the offsets of a knight or a king reach different squares, so each target is added once |
+| `beast-core/src/attacks/reference.rs:72` | `\|` → `^` in `queen_attacks` | equivalent | diagonal and straight rays from one square are disjoint |
+| `beast-eval/src/classical/params.rs:315` | `<` → `<=` in `InitiativeParams::per_attackers` | equivalent | at `count` equal to the last index both pick the last weight |
+| `beast-search/src/policy.rs:46` | `SearchPolicy::qsearch_see_threshold` returns `0` | equivalent | the default already returns 0 |
+| `beast-search/src/policy.rs:61` | `SearchPolicy::allow_null_move` returns `true` | equivalent | the default already returns this value |
+| `beast-search/src/policy.rs:70` | `SearchPolicy::allow_futility` returns `true` | equivalent | the default already returns this value |
+| `beast-search/src/policy.rs:79` | `SearchPolicy::lmr_adjustment` returns `0` | equivalent | the default already returns this value |
+| `beast-search/src/pvs.rs:310` | `/` → `*` in `Search::null_move` | gap | no test fixed the reduction of the null move; it is now `null_move_depth`, tested by `null_move_depth_grows_with_a_quarter_of_the_depth` |
+| `beast-search/src/qsearch.rs:52` | `>` → `>=` in `Search::qsearch` | equivalent | a score equal to alpha sets alpha to the value it already has, and it stays below beta |
+| `beast-search/src/qsearch.rs:75` | `>` → `>=` in `Search::evasions` | equivalent | a score equal to alpha sets alpha to the value it already has, and it stays below beta |
+| `beast-search/src/tt.rs:174` | `\|` → `^` in `TranspositionTable::store` | equivalent | the bound takes the two low bits and the generation the bits above them |
+| `beast-search/src/tt.rs:186` | `>` → `>=` in `to_storage` | equivalent | a mate score is never 0, so the sign test is the same with or without 0 |
+| `beast-search/src/tt.rs:206` | `>` → `>=` in `from_storage` | equivalent | a mate score is never 0, so the sign test is the same with or without 0 |
+| `beast-style/src/profile.rs:265` | `-` → `+` in `rounded_between` | gap | every profile goes from a neutral value of 0, so a start other than 0 was not tested; `rounded_between_starts_from_the_first_value` now tests it |
+
 ## Limitations
 
 * The runs have a quarter of the planned games, so differences under about 30 Elo in E1 and 40 Elo

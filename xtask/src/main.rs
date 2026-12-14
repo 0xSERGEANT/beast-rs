@@ -8,6 +8,7 @@ mod coverage;
 mod docs;
 mod experiment;
 mod fuzz_smoke;
+mod mutants;
 mod openings;
 mod perft_deep;
 mod pgn;
@@ -35,6 +36,9 @@ Commands:
               the experiment (needs FASTCHESS, and STOCKFISH for Stockfish opponents)
   fuzz-smoke  lint the fuzz targets and run each one briefly with a fixed seed (nightly)
   match       play the self-play series with fastchess and judge every game (needs FASTCHESS)
+  mutants [crate...] [--jobs N]
+              run cargo-mutants on beast-core and beast-eval (at least 85% killed) and on
+              beast-search and beast-style (reported)
   openings    generate the balanced positions of the SPRT tests in xtask/data/sprt.epd
   perft-deep  run the depth 6 perft tests of beast-core in release mode
   proptest-random
@@ -57,6 +61,9 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str);
     let rest = args.get(1..).unwrap_or_default();
+    if command == Some("mutants") {
+        return mutants::run(&workspace_root()?, rest);
+    }
     if command == Some("sprt") {
         return sprt::run(&workspace_root()?, rest);
     }
