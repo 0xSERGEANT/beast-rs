@@ -1,0 +1,16 @@
+Defect: The search does not score a repetition as a draw.
+Base: e44e92f
+
+diff --git a/crates/beast-search/src/pvs.rs b/crates/beast-search/src/pvs.rs
+index 0599f2d..87d4dec 100644
+--- a/crates/beast-search/src/pvs.rs
++++ b/crates/beast-search/src/pvs.rs
+@@ -466,7 +466,7 @@ pub(crate) fn terminal(&self, pos: &Position, ply: Ply) -> Score {
+ /// (ADR 0016), insufficient material, or the fifty-move rule, unless the side to move is mated on
+ /// the hundredth half-move.
+ pub(crate) fn is_draw(pos: &Position, ply: Ply) -> bool {
+-    pos.is_repetition(ply)
++    false
+         || pos.has_insufficient_material()
+         || (pos.halfmove_clock() >= FIFTY_MOVES && !is_mated(pos))
+ }

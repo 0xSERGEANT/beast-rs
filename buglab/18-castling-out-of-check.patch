@@ -1,0 +1,16 @@
+Defect: Castling is allowed while in check.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..914d2c7 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -234,7 +234,7 @@ fn generate_moves(&self, out: &mut MoveList, noisy: bool, quiet: bool) {
+         if checkers.count() > 1 {
+             return;
+         }
+-        if quiet && checkers.is_empty() {
++        if quiet {
+             self.generate_castling(out);
+         }
+ 

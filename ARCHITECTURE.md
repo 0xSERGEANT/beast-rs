@@ -221,11 +221,23 @@ writes for each move must read back through `parse_san` as the same move. `shakm
 dev-dependency of `beast-core` (licensed GPL-3.0-or-later), so it is linked only into test
 binaries, never into the engine.
 
-`cargo xtask coverage` measures the coverage of these tests with `cargo-llvm-cov` on the stable
-toolchain and reports it per file, without a threshold yet
-([ADR 0029](docs/en/decisions/0029-coverage-with-cargo-llvm-cov.md)). The numbers count the test
+`cargo xtask coverage` measures the coverage of the tests of `beast-core`, `beast-eval`,
+`beast-search` and `beast-style` with `cargo-llvm-cov` on the stable toolchain, reports it per file
+and per crate, and fails when a crate covers less than 90% of its lines; `build.rs` and the attack
+tables and Zobrist keys it generates into `OUT_DIR` are outside the metric
+([ADR 0029](docs/en/decisions/0029-coverage-with-cargo-llvm-cov.md),
+[ADR 0069](docs/en/decisions/0069-coverage-threshold-and-bug-lab.md)). The numbers count the test
 modules too, which live in the same files, and code that only runs at compile time, such as the
 `const` table of `CastlingPath`, shows as missed.
+
+`buglab/` holds 27 patches, each a typical engine defect written against the commit on its `Base:`
+line: en passant, castling rights, the Zobrist key, promotions, the clocks, pins, checks and
+castling in the move generator, the static exchange, FEN, insufficient material, the mirrored
+piece-square tables, and the stalemate, repetition and fifty-move rules of the search.
+`cargo xtask buglab` applies each to a clean worktree of `HEAD` and requires a failing test of the
+crate it changes; the defects and the tests that caught them are listed in
+[docs/en/results.md](docs/en/results.md)
+([ADR 0069](docs/en/decisions/0069-coverage-threshold-and-bug-lab.md)).
 
 `crates/beast-core/tests/perft.rs` counts the leaves of the legal move tree through the public
 API and compares them with the Chess Programming Wiki values for the starting position, Kiwipete

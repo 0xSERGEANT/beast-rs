@@ -1,0 +1,15 @@
+Defect: A pawn move does not reset the fifty-move clock.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..29eea9f 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -81,7 +81,6 @@ pub fn make_move(&mut self, mv: Move) {
+             state.fullmove = state.fullmove.saturating_add(1);
+         }
+         if piece.kind() == PieceKind::Pawn {
+-            state.halfmove_clock = 0;
+             if from.rank().index().abs_diff(to.rank().index()) == 2 {
+                 // The square the pawn passed, halfway between its origin and its destination.
+                 let passed = Square::from_low_bits(u8::midpoint(from.index(), to.index()));

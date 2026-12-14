@@ -1,0 +1,16 @@
+Defect: The king may step away from a slider along its ray, as the king itself still blocks it.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..43779cb 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -226,7 +226,7 @@ fn generate_moves(&self, out: &mut MoveList, noisy: bool, quiet: bool) {
+         let without_king = occupied ^ Bitboard::from_square(king);
+         let mut king_targets = attacks::king_attacks(king) & targets;
+         while let Some(to) = king_targets.pop_lsb() {
+-            if (self.attackers(to, without_king) & enemy).is_empty() {
++            if (self.attackers(to, occupied) & enemy).is_empty() {
+                 out.push(Move::new(king, to));
+             }
+         }

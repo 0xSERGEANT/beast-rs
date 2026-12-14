@@ -1,0 +1,16 @@
+Defect: Castling rights are not revoked when the king or a rook moves.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..45e6f45 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -72,7 +72,7 @@ pub fn make_move(&mut self, mv: Move) {
+             key ^= zobrist::piece(rook, rook_from) ^ zobrist::piece(rook, rook_to);
+         }
+ 
+-        let castling = without_rights_on(without_rights_on(state.castling, from), to);
++        let castling = without_rights_on(state.castling, to);
+         key ^= zobrist::castling(state.castling) ^ zobrist::castling(castling);
+         state.castling = castling;
+ 

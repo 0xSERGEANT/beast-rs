@@ -1,0 +1,16 @@
+Defect: A pinned pawn pushes or captures off the pin line.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..cdd0213 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -373,7 +373,7 @@ fn push(&self, out: &mut MoveList, targets: Bitboard, step: i8, promotions: &[Pi
+         let mut targets = targets & self.check_mask;
+         while let Some(to) = targets.pop_lsb() {
+             let from = Square::from_low_bits(to.index().wrapping_add_signed(-step));
+-            if self.pinned.contains(from) && !Bitboard::line(self.king, from).contains(to) {
++            if self.pinned.contains(from) && Bitboard::line(self.king, from).is_empty() {
+                 continue;
+             }
+             if promotions.is_empty() {

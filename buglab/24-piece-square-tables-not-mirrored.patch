@@ -1,0 +1,16 @@
+Defect: A black piece reads the piece-square table without mirroring it.
+Base: e44e92f
+
+diff --git a/crates/beast-eval/src/classical/psqt.rs b/crates/beast-eval/src/classical/psqt.rs
+index c836b32..4de2138 100644
+--- a/crates/beast-eval/src/classical/psqt.rs
++++ b/crates/beast-eval/src/classical/psqt.rs
+@@ -24,7 +24,7 @@ pub(super) fn placement(pos: &Position, params: &PsqtParams, color: Color) -> Ta
+ fn from_white(sq: Square, color: Color) -> Square {
+     match color {
+         Color::White => sq,
+-        Color::Black => sq.flip_vertical(),
++        Color::Black => sq,
+     }
+ }
+ 

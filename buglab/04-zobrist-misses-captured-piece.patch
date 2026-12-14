@@ -1,0 +1,15 @@
+Defect: The key does not remove the captured piece.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..c1db390 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -55,7 +55,6 @@ pub fn make_move(&mut self, mv: Move) {
+         };
+         state.last_change = LastChange::Move { mv, captured };
+         if let Some(captured) = captured {
+-            key ^= zobrist::piece(captured, captured_on);
+             state.halfmove_clock = 0;
+         }
+ 

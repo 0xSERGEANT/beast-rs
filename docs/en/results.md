@@ -30,7 +30,7 @@ E2, so its own metrics are not measured there.
 
 ## Reproduction
 
-The runs reproduce from the workspace root of commit `a937c06`, with fastchess in
+The runs reproduce from the workspace root of commit `e44e92f`, with fastchess in
 `FASTCHESS` and Stockfish in `STOCKFISH`:
 
 ```bash
@@ -166,6 +166,56 @@ sacrifice rate stays between 0.019 and 0.024.
 Level 0 scores +51.8 [+11.6, +93.5] against Stockfish 2500 here and 0.0 [−31.7, +31.7] in the
 measurement of the level on the first 200 positions; the intervals overlap, and E3 plays only the
 first 125.
+
+## Coverage
+
+`cargo xtask coverage` measures the lines covered by the tests of each crate, without `build.rs`
+and the code it generates, and requires 90% of each
+([ADR 0069](decisions/0069-coverage-threshold-and-bug-lab.md)). At commit `e44e92f`:
+
+| Crate | Lines | Covered |
+| --- | --- | --- |
+| `beast-core` | 4056 | 98.13% |
+| `beast-eval` | 1192 | 99.66% |
+| `beast-search` | 2272 | 99.38% |
+| `beast-style` | 523 | 98.47% |
+
+## Bug-lab
+
+`cargo xtask buglab` applied each of the 27 patches of `buglab/`, written against commit `e44e92f`,
+to a clean worktree and ran the tests of the crate it changes
+([ADR 0069](decisions/0069-coverage-threshold-and-bug-lab.md)); every patch made at least one test
+fail. The table gives each defect, the number of tests that failed and the first two of them.
+
+| Patch | Defect | Crate | Failed tests | Tests that caught it |
+| --- | --- | --- | --- | --- |
+| `01-en-passant-captures-nothing` | En passant takes the piece on the destination square, which is empty, instead of the passed pawn. | `beast-core` | 2 | `position::make::tests::pawn_moves_and_en_passant`, `position::tests::attacks_after_match_the_made_move` |
+| `02-castling-rights-kept-after-rook-capture` | Castling rights are not revoked when a rook is captured on its start square. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` and 5 more |
+| `03-castling-rights-kept-after-king-move` | Castling rights are not revoked when the king or a rook moves. | `beast-core` | 8 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::castling_moves_the_rook` and 6 more |
+| `04-zobrist-misses-captured-piece` | The key does not remove the captured piece. | `beast-core` | 11 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` and 9 more |
+| `05-zobrist-misses-side-to-move` | The key does not change with the side to move. | `beast-core` | 22 | `position::differential::random_games_agree_with_shakmaty`, `position::fen::tests::round_trip_after_the_largest_fullmove_number` and 20 more |
+| `06-zobrist-misses-en-passant-square` | The key does not add a new en passant square. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` and 5 more |
+| `07-zobrist-hashes-pawn-on-promotion` | The key adds the pawn rather than the promoted piece on the destination. | `beast-core` | 9 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` and 7 more |
+| `08-promotion-keeps-the-pawn` | A promotion leaves a pawn on the last rank. | `beast-core` | 9 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` and 7 more |
+| `09-castling-leaves-the-rook` | Castling moves the king but leaves the rook on its square. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::castling_moves_the_rook` and 5 more |
+| `10-halfmove-clock-kept-on-pawn-move` | A pawn move does not reset the fifty-move clock. | `beast-core` | 3 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` and 1 more |
+| `11-fullmove-counted-after-white` | The fullmove number grows after White's move instead of Black's. | `beast-core` | 6 | `position::differential::random_games_agree_with_shakmaty`, `position::fen::tests::round_trip_after_the_largest_halfmove_clock` and 4 more |
+| `12-en-passant-square-always-set` | A double step always sets the en passant square, even when no capture can follow. | `beast-core` | 12 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` and 10 more |
+| `13-pin-ignored-for-pieces` | Pinned knights, bishops, rooks and queens move off the pin line. | `beast-core` | 5 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::random_games_keep_the_invariants` and 3 more |
+| `14-king-steps-along-the-checking-ray` | The king may step away from a slider along its ray, as the king itself still blocks it. | `beast-core` | 6 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::move_queries_match_making_the_move` and 4 more |
+| `15-double-check-allows-other-pieces` | Under a double check pieces other than the king may move. | `beast-core` | 3 | `kiwipete_to_depth_5`, `position_5_to_depth_5` and 1 more |
+| `16-castling-through-attacked-squares` | Castling is allowed when only one square of the king's path is safe. | `beast-core` | 6 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` and 4 more |
+| `17-castling-through-pieces` | Castling is allowed with pieces between the king and the rook. | `beast-core` | 8 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::castling_conditions` and 6 more |
+| `18-castling-out-of-check` | Castling is allowed while in check. | `beast-core` | 3 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` and 1 more |
+| `19-pin-ignored-for-pawns` | A pinned pawn pushes or captures off the pin line. | `beast-core` | 5 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::move_queries_match_making_the_move` and 3 more |
+| `20-underpromotions-missing` | Pushing promotions offer the queen and the knight but not the bishop and the rook. | `beast-core` | 4 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` and 2 more |
+| `21-see-counts-target-twice` | The static exchange values the capturing piece as the captured one. | `beast-core` | 8 | `position::see::tests::defended_piece`, `position::see::tests::king_recaptures_an_undefended_square` and 6 more |
+| `22-fen-swaps-side-to-move` | FEN reads `w` as Black and `b` as White. | `beast-core` | 76 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` and 74 more |
+| `23-two-minors-are-insufficient` | Two knights or bishops of any colors count as insufficient material. | `beast-core` | 2 | `position::differential::chosen_positions_agree`, `position::tests::insufficient_material` |
+| `24-piece-square-tables-not-mirrored` | A black piece reads the piece-square table without mirroring it. | `beast-eval` | 6 | `classical::psqt::tests::black_reads_the_table_mirrored`, `classical::psqt::tests::pieces_add_their_squares` and 4 more |
+| `25-stalemate-scored-as-mate` | A position without legal moves is lost even when the side to move is not in check. | `beast-search` | 2 | `driver::tests::roots_without_moves`, `pvs::tests::mates_by_distance` |
+| `26-repetition-ignored` | The search does not score a repetition as a draw. | `beast-search` | 1 | `pvs::tests::material_and_repetition` |
+| `27-fifty-move-rule-one-move-late` | The fifty-move rule applies one ply late. | `beast-search` | 1 | `pvs::tests::fifty_move_rule` |
 
 ## Limitations
 

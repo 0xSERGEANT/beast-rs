@@ -1,0 +1,16 @@
+Defect: The fullmove number grows after White's move instead of Black's.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..fde380e 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -77,7 +77,7 @@ pub fn make_move(&mut self, mv: Move) {
+         state.castling = castling;
+ 
+         self.side = !us;
+-        if us == Color::Black {
++        if us == Color::White {
+             state.fullmove = state.fullmove.saturating_add(1);
+         }
+         if piece.kind() == PieceKind::Pawn {

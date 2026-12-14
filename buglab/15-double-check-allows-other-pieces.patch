@@ -1,0 +1,16 @@
+Defect: Under a double check pieces other than the king may move.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..7c9de69 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -231,7 +231,7 @@ fn generate_moves(&self, out: &mut MoveList, noisy: bool, quiet: bool) {
+             }
+         }
+         let checkers = self.state.checkers;
+-        if checkers.count() > 1 {
++        if checkers.count() > 2 {
+             return;
+         }
+         if quiet && checkers.is_empty() {

@@ -1,0 +1,16 @@
+Defect: The fifty-move rule applies one ply late.
+Base: e44e92f
+
+diff --git a/crates/beast-search/src/pvs.rs b/crates/beast-search/src/pvs.rs
+index 0599f2d..8302940 100644
+--- a/crates/beast-search/src/pvs.rs
++++ b/crates/beast-search/src/pvs.rs
+@@ -468,7 +468,7 @@ pub(crate) fn terminal(&self, pos: &Position, ply: Ply) -> Score {
+ pub(crate) fn is_draw(pos: &Position, ply: Ply) -> bool {
+     pos.is_repetition(ply)
+         || pos.has_insufficient_material()
+-        || (pos.halfmove_clock() >= FIFTY_MOVES && !is_mated(pos))
++        || (pos.halfmove_clock() > FIFTY_MOVES && !is_mated(pos))
+ }
+ 
+ /// Whether `pos`, with `depth` plies left, meets the rules of null-move pruning that need no

@@ -1,0 +1,16 @@
+Defect: En passant takes the piece on the destination square, which is empty, instead of the passed pawn.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..acb619b 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -44,7 +44,7 @@ pub fn make_move(&mut self, mv: Move) {
+         }
+ 
+         let captured_on = match mv.kind() {
+-            MoveKind::EnPassant => Square::from_coords(to.file(), from.rank()),
++            MoveKind::EnPassant => to,
+             MoveKind::Normal | MoveKind::Castling | MoveKind::Promotion => to,
+         };
+         let captured = match mv.kind() {

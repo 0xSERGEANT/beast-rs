@@ -29,7 +29,7 @@
 
 ## Відтворення
 
-Прогони відтворюються з кореня робочого простору коміту `a937c06`, з fastchess у
+Прогони відтворюються з кореня робочого простору коміту `e44e92f`, з fastchess у
 `FASTCHESS` і Stockfish у `STOCKFISH`:
 
 ```bash
@@ -161,6 +161,56 @@ E3 грає рівнями 0 і 1.0 проти Stockfish на трьох рів�
 
 Рівень 0 набирає +51.8 [+11.6, +93.5] проти Stockfish 2500 тут і 0.0 [−31.7, +31.7] у вимірюванні
 рівня на перших 200 позиціях; інтервали перекриваються, а E3 грає лише перші 125.
+
+## Покриття
+
+`cargo xtask coverage` вимірює рядки, покриті тестами кожного крейту, без `build.rs` і згенерованого
+ним коду, і вимагає 90% для кожного ([ADR 0069](decisions/0069-coverage-threshold-and-bug-lab.md)).
+На коміті `e44e92f`:
+
+| Крейт | Рядків | Покрито |
+| --- | --- | --- |
+| `beast-core` | 4056 | 98.13% |
+| `beast-eval` | 1192 | 99.66% |
+| `beast-search` | 2272 | 99.38% |
+| `beast-style` | 523 | 98.47% |
+
+## Bug-lab
+
+`cargo xtask buglab` наклав кожен із 27 патчів `buglab/`, написаних на коміті `e44e92f`, на чистий
+worktree і запустив тести крейту, який він змінює
+([ADR 0069](decisions/0069-coverage-threshold-and-bug-lab.md)); кожен патч зламав щонайменше один
+тест. Таблиця дає кожен дефект, кількість тестів, що впали, і перші два з них.
+
+| Патч | Дефект | Крейт | Тестів упало | Тести, що його впіймали |
+| --- | --- | --- | --- | --- |
+| `01-en-passant-captures-nothing` | Взяття на проході б'є фігуру на полі призначення, яке порожнє, а не пішака, що пройшов. | `beast-core` | 2 | `position::make::tests::pawn_moves_and_en_passant`, `position::tests::attacks_after_match_the_made_move` |
+| `02-castling-rights-kept-after-rook-capture` | Права на рокіровку не знімаються, коли туру б'ють на її початковому полі. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` і ще 5 |
+| `03-castling-rights-kept-after-king-move` | Права на рокіровку не знімаються, коли рухається король чи тура. | `beast-core` | 8 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::castling_moves_the_rook` і ще 6 |
+| `04-zobrist-misses-captured-piece` | Ключ не прибирає взяту фігуру. | `beast-core` | 11 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 9 |
+| `05-zobrist-misses-side-to-move` | Ключ не змінюється зі стороною, що ходить. | `beast-core` | 22 | `position::differential::random_games_agree_with_shakmaty`, `position::fen::tests::round_trip_after_the_largest_fullmove_number` і ще 20 |
+| `06-zobrist-misses-en-passant-square` | Ключ не додає нове поле взяття на проході. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 5 |
+| `07-zobrist-hashes-pawn-on-promotion` | Ключ додає пішака, а не перетворену фігуру на полі призначення. | `beast-core` | 9 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` і ще 7 |
+| `08-promotion-keeps-the-pawn` | Перетворення лишає пішака на останній горизонталі. | `beast-core` | 9 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` і ще 7 |
+| `09-castling-leaves-the-rook` | Рокіровка рухає короля, але лишає туру на її полі. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::castling_moves_the_rook` і ще 5 |
+| `10-halfmove-clock-kept-on-pawn-move` | Хід пішака не скидає лічильник правила п'ятдесяти ходів. | `beast-core` | 3 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 1 |
+| `11-fullmove-counted-after-white` | Номер ходу зростає після ходу білих, а не чорних. | `beast-core` | 6 | `position::differential::random_games_agree_with_shakmaty`, `position::fen::tests::round_trip_after_the_largest_halfmove_clock` і ще 4 |
+| `12-en-passant-square-always-set` | Подвійний крок завжди ставить поле взяття на проході, навіть коли взяття неможливе. | `beast-core` | 12 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 10 |
+| `13-pin-ignored-for-pieces` | Зв'язані коні, слони, тури й ферзі сходять із лінії зв'язки. | `beast-core` | 5 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::random_games_keep_the_invariants` і ще 3 |
+| `14-king-steps-along-the-checking-ray` | Король може відступити вздовж променя далекобійної фігури, бо сам її ще закриває. | `beast-core` | 6 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::move_queries_match_making_the_move` і ще 4 |
+| `15-double-check-allows-other-pieces` | Під подвійним шахом можуть ходити не лише король. | `beast-core` | 3 | `kiwipete_to_depth_5`, `position_5_to_depth_5` і ще 1 |
+| `16-castling-through-attacked-squares` | Рокіровку дозволено, коли безпечне лише одне поле шляху короля. | `beast-core` | 6 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 4 |
+| `17-castling-through-pieces` | Рокіровку дозволено з фігурами між королем і турою. | `beast-core` | 8 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::castling_conditions` і ще 6 |
+| `18-castling-out-of-check` | Рокіровку дозволено під шахом. | `beast-core` | 3 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 1 |
+| `19-pin-ignored-for-pawns` | Зв'язаний пішак ходить чи б'є поза лінією зв'язки. | `beast-core` | 5 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::move_queries_match_making_the_move` і ще 3 |
+| `20-underpromotions-missing` | Перетворення ходом уперед дають ферзя й коня, але не слона й туру. | `beast-core` | 4 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 2 |
+| `21-see-counts-target-twice` | Статичний розмін оцінює фігуру, що б'є, як взяту. | `beast-core` | 8 | `position::see::tests::defended_piece`, `position::see::tests::king_recaptures_an_undefended_square` і ще 6 |
+| `22-fen-swaps-side-to-move` | FEN читає `w` як чорних, а `b` як білих. | `beast-core` | 76 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 74 |
+| `23-two-minors-are-insufficient` | Два коні чи слони будь-яких кольорів вважаються недостатнім матеріалом. | `beast-core` | 2 | `position::differential::chosen_positions_agree`, `position::tests::insufficient_material` |
+| `24-piece-square-tables-not-mirrored` | Чорна фігура читає таблицю «фігура — поле» без віддзеркалення. | `beast-eval` | 6 | `classical::psqt::tests::black_reads_the_table_mirrored`, `classical::psqt::tests::pieces_add_their_squares` і ще 4 |
+| `25-stalemate-scored-as-mate` | Позиція без легальних ходів програна, навіть коли сторона, що ходить, не під шахом. | `beast-search` | 2 | `driver::tests::roots_without_moves`, `pvs::tests::mates_by_distance` |
+| `26-repetition-ignored` | Пошук не оцінює повторення як нічию. | `beast-search` | 1 | `pvs::tests::material_and_repetition` |
+| `27-fifty-move-rule-one-move-late` | Правило п'ятдесяти ходів діє на напівхід пізніше. | `beast-search` | 1 | `pvs::tests::fifty_move_rule` |
 
 ## Обмеження
 
