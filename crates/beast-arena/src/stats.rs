@@ -99,14 +99,15 @@ pub(crate) fn score(counts: &Pentanomial) -> Result<Interval> {
 }
 
 /// The logistic Elo of the score `score`: `−400 · log10(1 / s − 1)`, minus or plus infinity at
-/// a score of 0 or 1.
+/// a score of 0 or 1, and 0, not −0, at an even score.
 pub(crate) fn elo(score: f64) -> f64 {
     if score <= 0.0 {
         f64::NEG_INFINITY
     } else if score >= 1.0 {
         f64::INFINITY
     } else {
-        -400.0 * (1.0 / score - 1.0).log10()
+        // Adding 0 turns the −0 of an even score into 0, which prints without a sign.
+        -400.0 * (1.0 / score - 1.0).log10() + 0.0
     }
 }
 
@@ -390,6 +391,7 @@ mod tests {
     #[test]
     fn known_elos() {
         assert!(close(elo(0.5), 0.0));
+        assert_eq!(format!("{:.6}", elo(0.5)), "0.000000");
         assert!((elo(0.6875) - 136.969_072_329).abs() < 1e-6);
         assert!((elo(0.326_758_839) + 125.577_326_689).abs() < 1e-5);
         assert!((elo(0.75) - 190.848_501_888).abs() < 1e-6);

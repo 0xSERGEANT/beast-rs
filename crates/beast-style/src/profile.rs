@@ -86,10 +86,8 @@ impl StyleProfile {
         contempt: 0,
     };
 
-    /// The most aggressive profile of the axis.
-    ///
-    /// TEMPORARY: these values are chosen by hand until the experiments calibrate them
-    /// (ADR 0058).
+    /// The most aggressive profile of the axis: the values of ADR 0058, kept by the calibration
+    /// of ADR 0066 as the largest multiple of them whose Elo against level 0 is not below −100.
     pub const MAX: Self = Self {
         initiative_weight: 1.0,
         king_attack_scale: 2.0,
@@ -349,7 +347,7 @@ mod tests {
         sacrifice_see_margin = 200\nking_threat_lmr_relief = 2\n\
         king_threat_no_futility = true\ncontempt = 50\n";
 
-    /// The constants hold the values of ADR 0058.
+    /// The constants hold the values of ADR 0058, `MAX` as calibrated by ADR 0066.
     #[test]
     fn neutral_and_max() {
         assert_eq!(read(MAX_TOML), StyleProfile::MAX);

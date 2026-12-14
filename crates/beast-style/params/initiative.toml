@@ -3,7 +3,8 @@
 # of `[initiative]` in `crates/beast-eval/params/default.toml` (ADR 0031, ADR 0055): every weight
 # is a pair `[middlegame, endgame]` in centipawns, and every key is required.
 #
-# Chosen by hand and temporary: the experiments calibrate them. Like the king attack, the
+# Chosen by hand; the calibration of `MAX` (ADR 0066) measures them only through its
+# `initiative_weight`, together with the other parameters. Like the king attack, the
 # initiative matters while there is material to attack with, so every weight fades out toward the
 # endgame.
 

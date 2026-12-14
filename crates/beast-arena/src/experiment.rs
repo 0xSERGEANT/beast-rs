@@ -1,5 +1,6 @@
 //! [`Experiment`], an experiment read from its TOML file, checked, with the profile of every
-//! configuration and engine opponent (ADR 0061).
+//! configuration and engine opponent (ADR 0061), a configuration's given as a table of its own if
+//! it has one (ADR 0065).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -98,7 +99,9 @@ impl Experiment {
     ///
     /// When a key is missing or unknown, or a value is not allowed: an odd or zero number of
     /// games, a name that is not a plain file name or is used twice, a level outside [0, 1], an
-    /// unknown component, or an opponent without exactly one of `level` and `stockfish_elo`.
+    /// unknown component, a configuration without exactly one of `level` and `profile` or with
+    /// `only` beside `profile`, a profile table that [`StyleProfile::from_toml`] refuses, or an
+    /// opponent without exactly one of `level` and `stockfish_elo`.
     pub(crate) fn parse(text: &str) -> Result<Self> {
         let file: File = toml::from_str(text)?;
         check_name(&file.name)?;
@@ -123,7 +126,7 @@ impl Experiment {
             .into_iter()
             .map(|raw| {
                 check_unique(&mut names, &raw.name)?;
-                let profile = profile(raw.level, raw.only.as_deref())
+                let profile = configuration_profile(&raw)
                     .with_context(|| format!("configuration `{}`", raw.name))?;
                 Ok(Configuration {
                     name: raw.name,
@@ -160,6 +163,23 @@ impl Experiment {
                 .iter()
                 .map(move |opponent| (configuration, opponent))
         })
+    }
+}
+
+/// The profile of the configuration `raw`: that of its `level`, of `only` if it names a
+/// component, or its `profile` table, read as a `StyleFile` is (ADR 0065).
+fn configuration_profile(raw: &RawConfiguration) -> Result<StyleProfile> {
+    match (raw.level, &raw.profile) {
+        (Some(level), None) => profile(level, raw.only.as_deref()),
+        (None, Some(table)) => {
+            ensure!(
+                raw.only.is_none(),
+                "`only` goes with `level`, not with `profile`"
+            );
+            StyleProfile::from_toml(&table.to_string())
+                .map_err(|error| anyhow::anyhow!("invalid `profile`: {error}"))
+        }
+        _ => bail!("a configuration needs exactly one of `level` and `profile`"),
     }
 }
 
@@ -263,10 +283,12 @@ struct File {
 struct RawConfiguration {
     /// The name.
     name: String,
-    /// The level of the axis, or of `only`.
-    level: f32,
+    /// The level of the axis, or of `only`, unless `profile` gives the profile.
+    level: Option<f32>,
     /// The one component turned on, if any.
     only: Option<String>,
+    /// The six keys of the profile, instead of `level` (ADR 0065).
+    profile: Option<toml::Table>,
 }
 
 /// The keys of an `[[opponent]]`.
@@ -343,7 +365,130 @@ pub(crate) mod tests {
                 Opponent::Engine { .. } => panic!("{opponent:?} is not Stockfish"),
             })
             .collect();
-        assert_eq!(elos, [1320, 1600, 2000]);
+        assert_eq!(elos, [2100, 2500, 2650]);
+    }
+
+    /// The calibration of `MAX` moves the `MAX` of ADR 0058, 1.0 / 2.0 / 200 / 2 /
+    /// true / 50, from `NEUTRAL` by 0.5, 1, 1.5 and 2, against level 0, 400 games each, with the
+    /// positions, time and concurrency of E1 to E3; its multiplier 1 is `MAX` (ADR 0066).
+    #[test]
+    fn max_is_the_calibration() {
+        let max = experiment("max.toml");
+        assert_eq!((max.games, max.question.as_str()), (400, "MAX"));
+        let names: Vec<_> = max.configurations.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["scale-0.5", "scale-1", "scale-1.5", "scale-2"]);
+        let scales = [(0.5, 1), (1.0, 2), (1.5, 3), (2.0, 4)];
+        for (configuration, (scale, steps)) in max.configurations.iter().zip(scales) {
+            assert_eq!(
+                configuration.profile,
+                StyleProfile {
+                    initiative_weight: scale,
+                    king_attack_scale: 1.0 + scale,
+                    sacrifice_see_margin: 100 * steps,
+                    king_threat_lmr_relief: steps,
+                    king_threat_no_futility: true,
+                    contempt: 25 * steps,
+                },
+                "{}",
+                configuration.name
+            );
+        }
+        assert_eq!(max.configurations[1].profile, StyleProfile::MAX);
+        assert_eq!(max.opponents, [level_zero()]);
+        let e1 = experiment("e1.toml");
+        assert_eq!(
+            (
+                &max.positions,
+                max.concurrency,
+                max.movetime_ms,
+                max.timemargin_ms
+            ),
+            (
+                &e1.positions,
+                e1.concurrency,
+                e1.movetime_ms,
+                e1.timemargin_ms
+            )
+        );
+    }
+
+    /// The strength of Stockfish is measured by level 0 against its levels across the range and
+    /// then around +200 and -200 Elo, 400 games each, with the conditions of E1 to E3; E3 takes
+    /// the levels nearest to +200, 0 and -200 (ADR 0067).
+    #[test]
+    fn stockfish_levels_are_measured() {
+        let e1 = experiment("e1.toml");
+        let measured = [
+            ("stockfish.toml", vec![1320, 1600, 1900, 2200, 2500, 2800]),
+            ("stockfish-fine.toml", vec![2100, 2150, 2600, 2650]),
+        ];
+        let mut all = Vec::new();
+        for (file, levels) in measured {
+            let sweep = experiment(file);
+            assert_eq!(sweep.games, 400, "{file}");
+            assert_eq!(
+                sweep
+                    .configurations
+                    .iter()
+                    .map(|c| c.profile)
+                    .collect::<Vec<_>>(),
+                [StyleProfile::NEUTRAL],
+                "{file}"
+            );
+            let elos: Vec<_> = sweep
+                .opponents
+                .iter()
+                .map(|opponent| match opponent {
+                    Opponent::Stockfish { elo, .. } => *elo,
+                    Opponent::Engine { .. } => panic!("{file}: {opponent:?} is not Stockfish"),
+                })
+                .collect();
+            assert_eq!(elos, levels, "{file}");
+            assert_eq!(
+                (
+                    &sweep.positions,
+                    sweep.concurrency,
+                    sweep.movetime_ms,
+                    sweep.timemargin_ms
+                ),
+                (
+                    &e1.positions,
+                    e1.concurrency,
+                    e1.movetime_ms,
+                    e1.timemargin_ms
+                ),
+                "{file}"
+            );
+            all.extend(elos);
+        }
+        let e3 = experiment("e3.toml");
+        for opponent in &e3.opponents {
+            let Opponent::Stockfish { elo, .. } = opponent else {
+                panic!("{opponent:?} is not Stockfish");
+            };
+            assert!(all.contains(elo), "{elo} was not measured");
+        }
+    }
+
+    /// Each quarter-scale experiment is its full experiment with a quarter of the games and its
+    /// own name (ADR 0068).
+    #[test]
+    fn quick_experiments_are_quarters() {
+        for name in ["e1", "e2", "e3"] {
+            let full = experiment(&format!("{name}.toml"));
+            let quick = experiment(&format!("{name}-quick.toml"));
+            assert_eq!(quick.name, format!("{name}-quick"));
+            assert_eq!(quick.games * 4, full.games, "{name}");
+            assert_eq!(
+                Experiment {
+                    name: full.name.clone(),
+                    games: full.games,
+                    ..quick
+                },
+                full,
+                "{name}"
+            );
+        }
     }
 
     /// The three experiments are the 20 000 games of section 12, every one with the same
@@ -378,12 +523,12 @@ pub(crate) mod tests {
         assert_eq!(
             names,
             [
-                "level-0/stockfish-1320",
-                "level-0/stockfish-1600",
-                "level-0/stockfish-2000",
-                "level-1/stockfish-1320",
-                "level-1/stockfish-1600",
-                "level-1/stockfish-2000",
+                "level-0/stockfish-2100",
+                "level-0/stockfish-2500",
+                "level-0/stockfish-2650",
+                "level-1/stockfish-2100",
+                "level-1/stockfish-2500",
+                "level-1/stockfish-2650",
             ]
         );
     }
@@ -409,6 +554,77 @@ pub(crate) mod tests {
             }
         );
         assert_eq!(small.matches().count(), 4);
+    }
+
+    /// A small experiment whose second configuration gives its profile as a table.
+    pub(crate) const TABLE: &str = "name = \"table\"\nquestion = \"MAX\"\ngames = 4\n\
+        positions = \"positions.epd\"\nseed = 7\nconcurrency = 2\nmovetime_ms = 50\n\
+        timemargin_ms = 100\n\n[[configuration]]\nname = \"max\"\nlevel = 1.0\n\n\
+        [[configuration]]\nname = \"scale-2\"\n\n[configuration.profile]\n\
+        initiative_weight = 2.0\nking_attack_scale = 3.0\nsacrifice_see_margin = 400\n\
+        king_threat_lmr_relief = 4\nking_threat_no_futility = true\ncontempt = 100\n\n\
+        [[opponent]]\nname = \"neutral\"\nlevel = 0.0\n";
+
+    /// A profile table is the profile of its configuration, beyond `MAX` too.
+    #[test]
+    fn profile_table() {
+        let table = Experiment::parse(TABLE).unwrap_or_else(|error| panic!("{error:#}"));
+        assert_eq!(
+            table.configurations[1].profile,
+            StyleProfile {
+                initiative_weight: 2.0,
+                king_attack_scale: 3.0,
+                sacrifice_see_margin: 400,
+                king_threat_lmr_relief: 4,
+                king_threat_no_futility: true,
+                contempt: 100,
+            }
+        );
+        assert_eq!(table.configurations[0].profile, StyleProfile::MAX);
+    }
+
+    /// A profile table is refused beside `level` or `only`, and as a `StyleFile` is.
+    #[test]
+    fn refused_profile_tables() {
+        let cases = [
+            (
+                TABLE.replace("name = \"scale-2\"\n", "name = \"scale-2\"\nlevel = 1.0\n"),
+                "exactly one of `level` and `profile`",
+            ),
+            (
+                TABLE.replace(
+                    "name = \"scale-2\"\n",
+                    "name = \"scale-2\"\nonly = \"contempt\"\n",
+                ),
+                "`only` goes with `level`",
+            ),
+            (TABLE.replace("contempt = 100\n", ""), "invalid `profile`"),
+            (
+                TABLE.replace("contempt = 100\n", "contempt = 100\ncourage = 1\n"),
+                "invalid `profile`",
+            ),
+            (
+                TABLE.replace("sacrifice_see_margin = 400", "sacrifice_see_margin = -400"),
+                "sacrifice_see_margin",
+            ),
+            (
+                TABLE.replace("king_attack_scale = 3.0", "king_attack_scale = inf"),
+                "king_attack_scale",
+            ),
+            (
+                SMALL.replace("name = \"max\"\nlevel = 1.0\n", "name = \"max\"\n"),
+                "exactly one of `level` and `profile`",
+            ),
+        ];
+        for (text, problem) in cases {
+            assert_ne!(text, TABLE);
+            let Err(error) = Experiment::parse(&text) else {
+                panic!("accepted:\n{text}");
+            };
+            let message = format!("{error:#}");
+            assert!(message.contains(problem), "{problem}: {message}");
+            assert!(message.contains("configuration `"), "{message}");
+        }
     }
 
     /// Every refused case names its problem.

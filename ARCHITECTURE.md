@@ -403,8 +403,11 @@ take, so that neither the evaluation nor the search knows what aggression is: th
 `ClassicalEval`, `StyleProfile::eval_params`, and `StylePolicy`, a `SearchPolicy`.
 `StyleProfile::NEUTRAL` gives the default weights and the decisions of `ClassicalPolicy`;
 `at_level` moves from it toward `MAX` on one axis, and `only` turns on one parameter for ablation
-([ADR 0058](docs/en/decisions/0058-style-profile-format-and-levels.md)). The values of `MAX` and the
-reference initiative weights are temporary until the experiments calibrate them.
+([ADR 0058](docs/en/decisions/0058-style-profile-format-and-levels.md)). `MAX` is 1.0, 2.0, 200, 2,
+true and 50, the largest multiple of the values first chosen by hand whose Elo against level 0 is
+not below −100 in short matches
+([ADR 0066](docs/en/decisions/0066-calibration-of-the-max-profile.md)); the reference initiative
+weights are chosen by hand and measured only through its `initiative_weight`.
 
 | File in `crates/beast-style/` | What it holds |
 | --- | --- |
@@ -608,7 +611,11 @@ committed.
 | --- | --- |
 | `experiments/e1.toml` | E1, the aggression scale: levels 0.25, 0.5, 0.75 and 1.0 against level 0, 2000 games each |
 | `experiments/e2.toml` | E2, the ablation: each of the six parameters alone at 1.0 against level 0, 1000 games each |
-| `experiments/e3.toml` | E3, the opponent strength: levels 0 and 1.0 against Stockfish at `UCI_Elo` 1320, 1600 and 2000, 1000 games each; the levels are temporary until the experiments measure them |
+| `experiments/e3.toml` | E3, the opponent strength: levels 0 and 1.0 against Stockfish at `UCI_Elo` 2100, 2500 and 2650, the measured levels nearest to +200, 0 and −200 Elo from level 0, 1000 games each ([ADR 0067](docs/en/decisions/0067-stockfish-levels-of-e3.md)) |
+| `experiments/e1-quick.toml`, `e2-quick.toml`, `e3-quick.toml` | E1 to E3 at a quarter of their games, 500, 250 and 250 per match, the runs of the results ([ADR 0068](docs/en/decisions/0068-quarter-scale-runs-of-e1-to-e3.md)) |
+| `experiments/stockfish.toml` | the strength of Stockfish at 50 ms per move: level 0 against `UCI_Elo` 1320, 1600, 1900, 2200, 2500 and 2800, 400 games each |
+| `experiments/stockfish-fine.toml` | the same around +200 and −200 Elo from level 0: `UCI_Elo` 2100, 2150, 2600 and 2650 |
+| `experiments/max.toml` | the calibration of `MAX` (ADR 0066): the `MAX` of ADR 0058 moved from `NEUTRAL` by the multipliers 0.5, 1, 1.5 and 2, given as profile tables, against level 0, 400 games each |
 | `src/main.rs` | the command line and the dispatch to the stages |
 | `src/experiment.rs` | `Experiment`, the experiment file read and checked, with the profile of every engine |
 | `src/plan.rs` | `beast-arena plan`, the `Plan` with its matches, and the profile files |
@@ -623,12 +630,15 @@ committed.
 
 An experiment file names the experiment, its research questions, the games of a match, the
 positions, the seed of fastchess, the games played at once, the time per move and its margin, and
-two lists: the configurations, each a `level` of `StyleProfile::at_level` or a component `only`
-at a `level` of `StyleProfile::only`, and the opponents, each a `level` of the same engine or a
-`stockfish_elo`. A key that is missing or unknown, an odd number of games, a level outside
-[0, 1], an unknown component, an opponent without exactly one kind, and a name used twice or not
-made of letters, digits, `-`, `_` and `.` are refused
-([ADR 0061](docs/en/decisions/0061-experiment-format-and-plan.md)).
+two lists: the configurations, each a `level` of `StyleProfile::at_level`, a component `only`
+at a `level` of `StyleProfile::only`, or a table `profile` of the six keys of a profile, read by
+`StyleProfile::from_toml` as a `StyleFile` is, and the opponents, each a `level` of the same
+engine or a `stockfish_elo`. A key that is missing or unknown, an odd number of games, a level
+outside [0, 1], an unknown component, a configuration without exactly one of `level` and `profile`
+or with `only` beside `profile`, a profile table that a `StyleFile` could not be, an opponent
+without exactly one kind, and a name used twice or not made of letters, digits, `-`, `_` and `.`
+are refused ([ADR 0061](docs/en/decisions/0061-experiment-format-and-plan.md),
+[ADR 0065](docs/en/decisions/0065-explicit-profiles-in-experiments.md)).
 
 `beast-arena plan <experiment.toml>` checks that the positions file holds a position for every
 pair of games and writes `plan.toml`, every configuration against every opponent with its games,
@@ -641,8 +651,10 @@ move with its margin, the first `games / 2` positions of the file in order, each
 colors swapped, `-srand` of the seed, the PGN in SAN to `<match>.pgn` after removing an earlier
 one, and the state of fastchess to `<match>.json`. The engine is `target/release/beast-uci` unless
 `--engine` names another, relative to the current directory. The unit tests read the three
-experiments against section 12 and its 20 000 games, refuse every bad experiment, check the plan,
-its files and the fastchess arguments against the engine and against Stockfish, and the command
+experiments against section 12 and its 20 000 games, the calibration of `MAX` against the multiples
+of `MAX`, the measurements of Stockfish against the levels of E3, the quarter-scale experiments against their full ones, refuse every bad experiment, read a profile
+table and refuse it beside `level` or `only` and as a `StyleFile` would be refused, check the plan,
+the profile file of a table, its files and the fastchess arguments against the engine and against Stockfish, and the command
 line.
 
 `beast-arena metrics <experiment.toml>` reads the PGN of every match of the plan and replays each

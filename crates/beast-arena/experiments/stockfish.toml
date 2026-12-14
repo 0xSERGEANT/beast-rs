@@ -1,0 +1,40 @@
+# The strength of Stockfish at 50 ms per move (design doc, section 12): the engine at level 0
+# against Stockfish with UCI_LimitStrength=true at UCI_Elo levels across its range, 400 games each
+# from the first 200 balanced positions with both colors. E3 takes the levels nearest to -200, 0
+# and +200 Elo from level 0.
+name = "stockfish"
+question = "RQ3 levels"
+games = 400
+positions = "xtask/data/sprt.epd"
+seed = 1
+concurrency = 8
+movetime_ms = 50
+timemargin_ms = 100
+
+[[configuration]]
+name = "level-0"
+level = 0.0
+
+[[opponent]]
+name = "sf-1320"
+stockfish_elo = 1320
+
+[[opponent]]
+name = "sf-1600"
+stockfish_elo = 1600
+
+[[opponent]]
+name = "sf-1900"
+stockfish_elo = 1900
+
+[[opponent]]
+name = "sf-2200"
+stockfish_elo = 2200
+
+[[opponent]]
+name = "sf-2500"
+stockfish_elo = 2500
+
+[[opponent]]
+name = "sf-2800"
+stockfish_elo = 2800

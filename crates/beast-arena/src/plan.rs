@@ -191,7 +191,7 @@ fn write(path: &Path, text: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::experiment::tests::{SMALL, experiment};
+    use crate::experiment::tests::{SMALL, TABLE, experiment};
 
     /// The small experiment of the experiment tests.
     fn small() -> Experiment {
@@ -251,6 +251,30 @@ mod tests {
         );
         assert_eq!(profiles[0].1, StyleProfile::NEUTRAL);
         assert_eq!(profiles[1].1, StyleProfile::MAX);
+    }
+
+    /// A configuration with a profile table gets that profile as its file, which reads back as
+    /// the table (ADR 0065).
+    #[test]
+    fn plan_of_a_profile_table() {
+        let table = Experiment::parse(TABLE).unwrap_or_else(|error| panic!("{error:#}"));
+        let (plan, profiles) = plan(&table);
+        assert_eq!(
+            plan.matches[1].profile,
+            "target/arena/table/profiles/scale-2.toml"
+        );
+        let Some((_, profile)) = profiles
+            .iter()
+            .find(|(path, _)| path.ends_with("/scale-2.toml"))
+        else {
+            panic!("no profile file for scale-2: {profiles:?}");
+        };
+        assert_eq!(*profile, table.configurations[1].profile);
+        assert_eq!(profile.sacrifice_see_margin, 400);
+        assert_eq!(
+            StyleProfile::from_toml(&profile.to_toml()).ok(),
+            Some(*profile)
+        );
     }
 
     /// Plans read back as the same plans.
