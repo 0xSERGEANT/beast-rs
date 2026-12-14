@@ -1,0 +1,16 @@
+Defect: Castling is allowed when only one square of the king's path is safe.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..08d4b7d 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -347,7 +347,7 @@ fn generate_castling(&self, out: &mut MoveList) {
+             let safe = path
+                 .safe
+                 .iter()
+-                .all(|sq| (self.attackers(sq, occupied) & enemy).is_empty());
++                .any(|sq| (self.attackers(sq, occupied) & enemy).is_empty());
+             if safe {
+                 out.push(Move::new_castling(path.king_from, path.king_to));
+             }

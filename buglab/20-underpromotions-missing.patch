@@ -1,0 +1,16 @@
+Defect: Pushing promotions offer the queen and the knight but not the bishop and the rook.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..e7da4ce 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -299,7 +299,7 @@ fn generate_pawn_moves(&self, out: &mut MoveList, noisy: bool, quiet: bool, lega
+                 out,
+                 single & last,
+                 up,
+-                &[PieceKind::Knight, PieceKind::Bishop, PieceKind::Rook],
++                &[PieceKind::Knight],
+             );
+         }
+         if noisy {

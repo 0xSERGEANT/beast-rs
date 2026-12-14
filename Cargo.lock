@@ -491,6 +491,7 @@ dependencies = [
  "anyhow",
  "cargo_metadata",
  "pulldown-cmark",
+ "serde_json",
  "shakmaty",
 ]
 

@@ -1,0 +1,16 @@
+Defect: The key does not change with the side to move.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..42486f7 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -38,7 +38,7 @@ pub fn make_move(&mut self, mv: Move) {
+         let mut state = self.state;
+         state.halfmove_clock = state.halfmove_clock.saturating_add(1);
+         state.plies_from_null = state.plies_from_null.saturating_add(1);
+-        let mut key = state.key ^ zobrist::side() ^ zobrist::piece(piece, from);
++        let mut key = state.key ^ zobrist::piece(piece, from);
+         if let Some(sq) = state.en_passant.take() {
+             key ^= zobrist::en_passant(sq.file());
+         }

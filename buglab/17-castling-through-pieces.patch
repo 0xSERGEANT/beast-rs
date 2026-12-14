@@ -1,0 +1,16 @@
+Defect: Castling is allowed with pieces between the king and the rook.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..bd1fec6 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -341,7 +341,7 @@ fn generate_castling(&self, out: &mut MoveList) {
+                 continue;
+             }
+             let path = CastlingPath::of(us, side);
+-            if !(Bitboard::from_square_set(path.empty) & occupied).is_empty() {
++            if (Bitboard::from_square_set(path.empty) & occupied).is_empty() && false {
+                 continue;
+             }
+             let safe = path

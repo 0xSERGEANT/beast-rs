@@ -1,0 +1,16 @@
+Defect: A position without legal moves is lost even when the side to move is not in check.
+Base: e44e92f
+
+diff --git a/crates/beast-search/src/pvs.rs b/crates/beast-search/src/pvs.rs
+index 0599f2d..156b9b7 100644
+--- a/crates/beast-search/src/pvs.rs
++++ b/crates/beast-search/src/pvs.rs
+@@ -454,7 +454,7 @@ pub(crate) fn draw(&self, pos: &Position) -> Score {
+     /// The score of `pos`, `ply` plies from the root, when it has no legal move: mated in check,
+     /// a draw by stalemate otherwise.
+     pub(crate) fn terminal(&self, pos: &Position, ply: Ply) -> Score {
+-        if pos.in_check() {
++        if pos.in_check() || !pos.in_check() {
+             -Score::mate_in(ply)
+         } else {
+             self.draw(pos)

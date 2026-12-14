@@ -1,0 +1,16 @@
+Defect: Two knights or bishops of any colors count as insufficient material.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position.rs b/crates/beast-core/src/position.rs
+index 20904da..0af2221 100644
+--- a/crates/beast-core/src/position.rs
++++ b/crates/beast-core/src/position.rs
+@@ -306,7 +306,7 @@ pub fn has_insufficient_material(&self) -> bool {
+         let knights = board.of_kind(PieceKind::Knight);
+         let bishops = board.of_kind(PieceKind::Bishop);
+         let on_dark = bishops & Bitboard::DARK_SQUARES;
+-        (knights | bishops).count() <= 1
++        (knights | bishops).count() <= 2
+             || (knights.is_empty() && (on_dark.is_empty() || on_dark == bishops))
+     }
+ 

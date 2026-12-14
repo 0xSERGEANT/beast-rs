@@ -1,0 +1,18 @@
+Defect: FEN reads `w` as Black and `b` as White.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/fen.rs b/crates/beast-core/src/position/fen.rs
+index ec42eb9..3dd4537 100644
+--- a/crates/beast-core/src/position/fen.rs
++++ b/crates/beast-core/src/position/fen.rs
+@@ -127,8 +127,8 @@ pub fn from_fen(fen: &str) -> Result<Self, FenError> {
+         }
+         let board = parse_placement(placement)?;
+         let side = match side {
+-            "w" => Color::White,
+-            "b" => Color::Black,
++            "w" => Color::Black,
++            "b" => Color::White,
+             _ => return Err(FenError::SideToMove),
+         };
+         let castling = parse_castling(castling)?;

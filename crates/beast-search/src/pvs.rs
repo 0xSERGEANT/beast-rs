@@ -307,7 +307,7 @@ impl<'a, E: Evaluator, P: SearchPolicy> Search<'a, E, P> {
         }
         // Invariant: `pvs` stops at `Ply::MAX`, so a child of a searched node has a ply.
         let next = ply.next().expect("a searched node is below Ply::MAX");
-        let reduced = depth - Depth::ONE - Depth::new(3 + depth.get() / 4);
+        let reduced = null_move_depth(depth);
         let mut line = Vec::new();
         pos.make_null();
         let score = -self.pvs(pos, reduced, next, -beta, above(-beta), &mut line, true);
@@ -526,6 +526,12 @@ fn late_move_reduction(depth: Depth, index: usize, pv: bool, adjustment: i32) ->
 fn futility_margin(depth: Depth) -> Option<i32> {
     let index = usize::try_from(depth.get() - 1).ok()?;
     FUTILITY_MARGINS.get(index).copied()
+}
+
+/// The depth of the search after a null move at a node with `depth` plies left: one ply for the
+/// pass and a reduction of 3 plies plus a quarter of `depth` (ADR 0052).
+fn null_move_depth(depth: Depth) -> Depth {
+    depth - Depth::ONE - Depth::new(3 + depth.get() / 4)
 }
 
 /// The score of a node cut by a null move that scored `score`, at least `beta`: the score, or
@@ -1198,6 +1204,18 @@ mod tests {
                 let distance = (value - value.round()).abs();
                 assert!(distance > 1e-6, "{depth}, {index}: {value}");
             }
+        }
+    }
+
+    /// The null move searches one ply for the pass and 3 plies plus a quarter of the depth less.
+    #[test]
+    fn null_move_depth_grows_with_a_quarter_of_the_depth() {
+        for (depth, reduced) in [(3, -1), (4, -1), (8, 2), (12, 5), (20, 11)] {
+            assert_eq!(
+                null_move_depth(Depth::new(depth)),
+                Depth::new(reduced),
+                "{depth}"
+            );
         }
     }
 

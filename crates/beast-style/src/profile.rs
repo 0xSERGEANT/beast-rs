@@ -347,6 +347,16 @@ mod tests {
         sacrifice_see_margin = 200\nking_threat_lmr_relief = 2\n\
         king_threat_no_futility = true\ncontempt = 50\n";
 
+    /// The integer between two values starts from `from`, which the neutral profile leaves at
+    /// 0, and rounds halves away from zero.
+    #[test]
+    fn rounded_between_starts_from_the_first_value() {
+        assert_eq!(rounded_between(10, 20, 0.5), 15);
+        assert_eq!(rounded_between(20, 10, 0.25), 18);
+        assert_eq!(rounded_between(0, 3, 0.5), 2);
+        assert_eq!(rounded_between(0, -3, 0.5), -2);
+    }
+
     /// The constants hold the values of ADR 0058, `MAX` as calibrated by ADR 0066.
     #[test]
     fn neutral_and_max() {

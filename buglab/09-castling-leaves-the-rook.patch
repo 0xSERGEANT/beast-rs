@@ -1,0 +1,16 @@
+Defect: Castling moves the king but leaves the rook on its square.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..04bfdc8 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -67,8 +67,6 @@ pub fn make_move(&mut self, mv: Move) {
+         {
+             let (rook_from, rook_to) = (path.rook_from, path.rook_to);
+             let rook = Piece::new(us, PieceKind::Rook);
+-            self.board.remove(rook_from);
+-            self.board.put(rook_to, rook);
+             key ^= zobrist::piece(rook, rook_from) ^ zobrist::piece(rook, rook_to);
+         }
+ 

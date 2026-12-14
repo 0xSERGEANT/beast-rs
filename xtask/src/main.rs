@@ -3,10 +3,12 @@
 
 mod arch;
 mod bench;
+mod buglab;
 mod coverage;
 mod docs;
 mod experiment;
 mod fuzz_smoke;
+mod mutants;
 mod openings;
 mod perft_deep;
 mod pgn;
@@ -26,6 +28,7 @@ Usage: cargo xtask <command>
 Commands:
   arch        check workspace crates, their dependencies and types against ARCHITECTURE.md
   bench       run the regression bench of beast-search in release and check its node total
+  buglab      apply each patch of buglab/ to a clean copy and require a failing test for each
   coverage    print the line and region coverage of beast-core and write an HTML report
   docs        check that docs/ua and docs/en mirror each other and links resolve
   experiment <experiment.toml>
@@ -33,6 +36,9 @@ Commands:
               the experiment (needs FASTCHESS, and STOCKFISH for Stockfish opponents)
   fuzz-smoke  lint the fuzz targets and run each one briefly with a fixed seed (nightly)
   match       play the self-play series with fastchess and judge every game (needs FASTCHESS)
+  mutants [crate...] [--jobs N]
+              run cargo-mutants on beast-core and beast-eval (at least 85% killed) and on
+              beast-search and beast-style (reported)
   openings    generate the balanced positions of the SPRT tests in xtask/data/sprt.epd
   perft-deep  run the depth 6 perft tests of beast-core in release mode
   proptest-random
@@ -55,6 +61,9 @@ fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str);
     let rest = args.get(1..).unwrap_or_default();
+    if command == Some("mutants") {
+        return mutants::run(&workspace_root()?, rest);
+    }
     if command == Some("sprt") {
         return sprt::run(&workspace_root()?, rest);
     }
@@ -70,6 +79,7 @@ fn run() -> Result<()> {
     match command {
         Some("arch") => arch::run(&workspace_root()?),
         Some("bench") => bench::run(&workspace_root()?),
+        Some("buglab") => buglab::run(&workspace_root()?),
         Some("coverage") => coverage::run(&workspace_root()?),
         Some("docs") => docs::run(&workspace_root()?),
         Some("fuzz-smoke") => fuzz_smoke::run(&workspace_root()?),

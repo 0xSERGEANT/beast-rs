@@ -1,0 +1,15 @@
+Defect: The key does not add a new en passant square.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..453d026 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -87,7 +87,6 @@ pub fn make_move(&mut self, mv: Move) {
+                 let passed = Square::from_low_bits(u8::midpoint(from.index(), to.index()));
+                 if self.en_passant_is_legal(passed) {
+                     state.en_passant = Some(passed);
+-                    key ^= zobrist::en_passant(passed.file());
+                 }
+             }
+         }

@@ -29,7 +29,7 @@
 
 ## Відтворення
 
-Прогони відтворюються з кореня робочого простору коміту `a937c06`, з fastchess у
+Прогони відтворюються з кореня робочого простору коміту `e44e92f`, з fastchess у
 `FASTCHESS` і Stockfish у `STOCKFISH`:
 
 ```bash
@@ -161,6 +161,136 @@ E3 грає рівнями 0 і 1.0 проти Stockfish на трьох рів�
 
 Рівень 0 набирає +51.8 [+11.6, +93.5] проти Stockfish 2500 тут і 0.0 [−31.7, +31.7] у вимірюванні
 рівня на перших 200 позиціях; інтервали перекриваються, а E3 грає лише перші 125.
+
+## Покриття
+
+`cargo xtask coverage` вимірює рядки, покриті тестами кожного крейту, без `build.rs` і згенерованого
+ним коду, і вимагає 90% для кожного ([ADR 0069](decisions/0069-coverage-threshold-and-bug-lab.md)).
+На коміті `e44e92f`:
+
+| Крейт | Рядків | Покрито |
+| --- | --- | --- |
+| `beast-core` | 4056 | 98.13% |
+| `beast-eval` | 1192 | 99.66% |
+| `beast-search` | 2272 | 99.38% |
+| `beast-style` | 523 | 98.47% |
+
+## Bug-lab
+
+`cargo xtask buglab` наклав кожен із 27 патчів `buglab/`, написаних на коміті `e44e92f`, на чистий
+worktree і запустив тести крейту, який він змінює
+([ADR 0069](decisions/0069-coverage-threshold-and-bug-lab.md)); кожен патч зламав щонайменше один
+тест. Таблиця дає кожен дефект, кількість тестів, що впали, і перші два з них.
+
+| Патч | Дефект | Крейт | Тестів упало | Тести, що його впіймали |
+| --- | --- | --- | --- | --- |
+| `01-en-passant-captures-nothing` | Взяття на проході б'є фігуру на полі призначення, яке порожнє, а не пішака, що пройшов. | `beast-core` | 2 | `position::make::tests::pawn_moves_and_en_passant`, `position::tests::attacks_after_match_the_made_move` |
+| `02-castling-rights-kept-after-rook-capture` | Права на рокіровку не знімаються, коли туру б'ють на її початковому полі. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` і ще 5 |
+| `03-castling-rights-kept-after-king-move` | Права на рокіровку не знімаються, коли рухається король чи тура. | `beast-core` | 8 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::castling_moves_the_rook` і ще 6 |
+| `04-zobrist-misses-captured-piece` | Ключ не прибирає взяту фігуру. | `beast-core` | 11 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 9 |
+| `05-zobrist-misses-side-to-move` | Ключ не змінюється зі стороною, що ходить. | `beast-core` | 22 | `position::differential::random_games_agree_with_shakmaty`, `position::fen::tests::round_trip_after_the_largest_fullmove_number` і ще 20 |
+| `06-zobrist-misses-en-passant-square` | Ключ не додає нове поле взяття на проході. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 5 |
+| `07-zobrist-hashes-pawn-on-promotion` | Ключ додає пішака, а не перетворену фігуру на полі призначення. | `beast-core` | 9 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` і ще 7 |
+| `08-promotion-keeps-the-pawn` | Перетворення лишає пішака на останній горизонталі. | `beast-core` | 9 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::promotions` і ще 7 |
+| `09-castling-leaves-the-rook` | Рокіровка рухає короля, але лишає туру на її полі. | `beast-core` | 7 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::castling_moves_the_rook` і ще 5 |
+| `10-halfmove-clock-kept-on-pawn-move` | Хід пішака не скидає лічильник правила п'ятдесяти ходів. | `beast-core` | 3 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 1 |
+| `11-fullmove-counted-after-white` | Номер ходу зростає після ходу білих, а не чорних. | `beast-core` | 6 | `position::differential::random_games_agree_with_shakmaty`, `position::fen::tests::round_trip_after_the_largest_halfmove_clock` і ще 4 |
+| `12-en-passant-square-always-set` | Подвійний крок завжди ставить поле взяття на проході, навіть коли взяття неможливе. | `beast-core` | 12 | `position::differential::random_games_agree_with_shakmaty`, `position::make::tests::pawn_moves_and_en_passant` і ще 10 |
+| `13-pin-ignored-for-pieces` | Зв'язані коні, слони, тури й ферзі сходять із лінії зв'язки. | `beast-core` | 5 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::random_games_keep_the_invariants` і ще 3 |
+| `14-king-steps-along-the-checking-ray` | Король може відступити вздовж променя далекобійної фігури, бо сам її ще закриває. | `beast-core` | 6 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::move_queries_match_making_the_move` і ще 4 |
+| `15-double-check-allows-other-pieces` | Під подвійним шахом можуть ходити не лише король. | `beast-core` | 3 | `kiwipete_to_depth_5`, `position_5_to_depth_5` і ще 1 |
+| `16-castling-through-attacked-squares` | Рокіровку дозволено, коли безпечне лише одне поле шляху короля. | `beast-core` | 6 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 4 |
+| `17-castling-through-pieces` | Рокіровку дозволено з фігурами між королем і турою. | `beast-core` | 8 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::castling_conditions` і ще 6 |
+| `18-castling-out-of-check` | Рокіровку дозволено під шахом. | `beast-core` | 3 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 1 |
+| `19-pin-ignored-for-pawns` | Зв'язаний пішак ходить чи б'є поза лінією зв'язки. | `beast-core` | 5 | `position::differential::random_games_agree_with_shakmaty`, `position::movegen::tests::move_queries_match_making_the_move` і ще 3 |
+| `20-underpromotions-missing` | Перетворення ходом уперед дають ферзя й коня, але не слона й туру. | `beast-core` | 4 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 2 |
+| `21-see-counts-target-twice` | Статичний розмін оцінює фігуру, що б'є, як взяту. | `beast-core` | 8 | `position::see::tests::defended_piece`, `position::see::tests::king_recaptures_an_undefended_square` і ще 6 |
+| `22-fen-swaps-side-to-move` | FEN читає `w` як чорних, а `b` як білих. | `beast-core` | 76 | `position::differential::chosen_positions_agree`, `position::differential::random_games_agree_with_shakmaty` і ще 74 |
+| `23-two-minors-are-insufficient` | Два коні чи слони будь-яких кольорів вважаються недостатнім матеріалом. | `beast-core` | 2 | `position::differential::chosen_positions_agree`, `position::tests::insufficient_material` |
+| `24-piece-square-tables-not-mirrored` | Чорна фігура читає таблицю «фігура — поле» без віддзеркалення. | `beast-eval` | 6 | `classical::psqt::tests::black_reads_the_table_mirrored`, `classical::psqt::tests::pieces_add_their_squares` і ще 4 |
+| `25-stalemate-scored-as-mate` | Позиція без легальних ходів програна, навіть коли сторона, що ходить, не під шахом. | `beast-search` | 2 | `driver::tests::roots_without_moves`, `pvs::tests::mates_by_distance` |
+| `26-repetition-ignored` | Пошук не оцінює повторення як нічию. | `beast-search` | 1 | `pvs::tests::material_and_repetition` |
+| `27-fifty-move-rule-one-move-late` | Правило п'ятдесяти ходів діє на напівхід пізніше. | `beast-search` | 1 | `pvs::tests::fifty_move_rule` |
+
+## Мутаційне тестування
+
+`cargo xtask mutants` запустив `cargo-mutants` 27.1.0 на чотирьох крейтах на коміті `e44e92f`
+([ADR 0070](decisions/0070-mutation-testing.md)). Мутант убито, коли під ним падає тест або тести
+перевищують таймаут; частка — серед життєздатних мутантів, без тих, що не збираються.
+
+| Крейт | Мутантів | Упіймано | Таймаут | Вижило | Не збираються | Убито | Поріг |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `beast-core` | 1092 | 916 | 26 | 48 | 102 | 95.15% | 85% |
+| `beast-eval` | 181 | 107 | 1 | 1 | 72 | 99.08% | 85% |
+| `beast-search` | 379 | 292 | 20 | 10 | 57 | 96.89% | лише звіт |
+| `beast-style` | 54 | 47 | 0 | 1 | 6 | 97.92% | лише звіт |
+
+Із 60 мутантів, що вижили, 50 еквівалентні — жоден вхід не відрізняє їх від коду, 1
+прийнятний, а 9 були прогалинами в тестах, кожну закрито тестом, названим у таблиці; з цими
+тестами прогалини теж убито.
+
+| Де | Мутант | Клас | Причина |
+| --- | --- | --- | --- |
+| `beast-core/src/position.rs:190` | `\|` → `^` у `Position::king_zone` | еквівалентний | король не атакує власного поля, тож множини не перетинаються |
+| `beast-core/src/position.rs:302` | `\|` → `^` у `Position::has_insufficient_material` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:301` | `\|` → `^` у `Position::has_insufficient_material` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:309` | `\|` → `^` у `Position::has_insufficient_material` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:350` | `+` → `*` у `Position::game_phase` | прогалина | фаза без коней і слонів або з одним кожного не перевірялась; тепер `game_phase` перевіряє обидві |
+| `beast-core/src/position.rs:379` | `\|` → `^` у `Position::attackers` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:380` | `\|` → `^` у `Position::attackers` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:387` | `\|` → `^` у `Position::attackers` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:386` | `\|` → `^` у `Position::attackers` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:385` | `\|` → `^` у `Position::attackers` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:384` | `\|` → `^` у `Position::attackers` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:382` | `\|` → `^` у `Position::attackers` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:405` | `\|` → `^` у `Position::blockers_and_pinners` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:404` | `\|` → `^` у `Position::blockers_and_pinners` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:406` | `\|` → `^` у `Position::blockers_and_pinners` | еквівалентний | об'єднані множини не перетинаються: різні види фігур, пішаки різних кольорів або діагональні й прямі промені |
+| `beast-core/src/position.rs:413` | `&` → `\|` у `Position::blockers_and_pinners` | прогалина | жоден тест не мав далекобійної фігури, спрямованої на короля крізь фігуру свого кольору; тепер її має `a_slider_behind_its_own_piece_is_no_pinner` |
+| `beast-core/src/position.rs:413` | `&` → `^` у `Position::blockers_and_pinners` | прогалина | жоден тест не мав далекобійної фігури, спрямованої на короля крізь фігуру свого кольору; тепер її має `a_slider_behind_its_own_piece_is_no_pinner` |
+| `beast-core/src/position.rs:443` | `\|` → `^` у `Position::en_passant_capture_is_safe` | еквівалентний | поле взяття на проході завжди порожнє, тож додати його виключним «або» — те саме, що додати |
+| `beast-core/src/position.rs:459` | `==` → `!=` у `Position::compute_key` | еквівалентний | ключ кожної позиції змінюється на ту саму сталу, тож однакові позиції мають однакові ключі, а інкрементальний ключ збігається |
+| `beast-core/src/attacks.rs:62` | `\|` → `^` у `queen_attacks` | еквівалентний | діагональні й прямі промені з одного поля не перетинаються |
+| `beast-core/src/bitboard.rs:84` | `<` → `<=` у `Bitboard::between` | еквівалентний | для однакових полів обидва порядки дають ту саму пару, яка повертає порожню множину |
+| `beast-core/src/board_state.rs:74` | `\|` → `^` у `BoardState::occupied` | еквівалентний | фігури двох кольорів не перетинаються |
+| `beast-core/src/board_state.rs:84` | `\|` → `^` у `BoardState::is_consistent` | еквівалентний | перекриті види фігур роблять кількість полів у виключному «або» меншою за суму так само, як і в об'єднанні |
+| `beast-core/src/zobrist.rs:28` | `side` повертає `1` | прийнятний | ключ сторони 1 усе ще розрізняє сторони; гіршає лише розкид ключів, а цього не може зафіксувати жоден тест коректності |
+| `beast-core/src/position/movegen.rs:142` | `\|` → `^` у `Position::gives_check` | еквівалентний | початкове й кінцеве поля тури — різні поля |
+| `beast-core/src/position/movegen.rs:143` | `^=` → `\|=` у `Position::gives_check` | еквівалентний | тура залишає кут, а кутове поле не лежить між жодними двома іншими полями, тож зайняте воно не закриває жодної лінії |
+| `beast-core/src/position/movegen.rs:152` | `^=` → `\|=` у `Position::gives_check` | еквівалентний | фігура не атакувала ворожого короля з початкового поля до ходу, а хід лише додає блокувальника на її лініях, тож не атакує й після |
+| `beast-core/src/position/movegen.rs:152` | `^=` → `&=` у `Position::gives_check` | еквівалентний | інші фігури того самого виду не атакували ворожого короля до ходу, а та, що атакує після, робить це по лінії через початкове поле, з якого фігура, лишена там, теж його атакує |
+| `beast-core/src/position/movegen.rs:157` | `==` → `!=` у `Position::gives_check` | прогалина | жоден тест не мав рокіровки з ворожим королем на діагоналі нового поля тури; тепер її має `special_checks` |
+| `beast-core/src/position/movegen.rs:158` | `^=` → `\|=` у `Position::gives_check` | еквівалентний | тура, лишена в куті, не атакувала ворожого короля до рокіровки, а після неї король стоїть поруч на горизонталі |
+| `beast-core/src/position/movegen.rs:167` | `\|` → `^` у `Position::gives_check` | еквівалентний | початкове й кінцеве поля тури — різні поля |
+| `beast-core/src/position/movegen.rs:165` | `\|` → `^` у `Position::gives_check` | еквівалентний | початкове й кінцеве поля тури — різні поля |
+| `beast-core/src/position/movegen.rs:166` | `\|` → `^` у `Position::gives_check` | еквівалентний | початкове й кінцеве поля тури — різні поля |
+| `beast-core/src/position/movegen.rs:167` | `\|` → `^` у `Position::gives_check` | еквівалентний | початкове й кінцеве поля тури — різні поля |
+| `beast-core/src/position/movegen.rs:216` | `\|` → `^` у `Position::generate_moves` | еквівалентний | об'єднані множини не перетинаються: свої й ворожі фігури або поля між королем і фігурою, що шахує, і сама ця фігура |
+| `beast-core/src/position/movegen.rs:243` | `\|` → `^` у `Position::generate_moves` | еквівалентний | об'єднані множини не перетинаються: свої й ворожі фігури або поля між королем і фігурою, що шахує, і сама ця фігура |
+| `beast-core/src/position/see.rs:68` | `\|` → `^` у `Position::see_ge` | еквівалентний | слони чи тури і ферзі — різні види фігур, тож множини не перетинаються |
+| `beast-core/src/position/see.rs:69` | `\|` → `^` у `Position::see_ge` | еквівалентний | слони чи тури і ферзі — різні види фігур, тож множини не перетинаються |
+| `beast-core/src/types/moves.rs:121` | `\|` → `^` у `Move::pack` | еквівалентний | поля ходу зсунуто в біти, що не перетинаються |
+| `beast-core/src/types/moves.rs:121` | `\|` → `^` у `Move::pack` | еквівалентний | поля ходу зсунуто в біти, що не перетинаються |
+| `beast-core/src/types/moves.rs:121` | `\|` → `^` у `Move::pack` | еквівалентний | поля ходу зсунуто в біти, що не перетинаються |
+| `beast-core/src/types/score.rs:34` | `>` → `>=` у `Score::cp` | еквівалентний | на самій межі обмеження так чи так дає межу |
+| `beast-core/src/types/score.rs:36` | `<` → `<=` у `Score::cp` | еквівалентний | на самій межі обмеження так чи так дає межу |
+| `beast-core/src/types/square_set.rs:112` | `\|` → `^` у `SquareSet::adjacent_files` | прогалина | жоден тест не мав двох полів на одній вертикалі, чиї заповнення перетинаються; тепер `adjacent_files_cover_whole_neighbouring_files` має здвоєних пішаків |
+| `beast-core/src/types/square_set.rs:111` | `\|` → `^` у `SquareSet::adjacent_files` | прогалина | жоден тест не мав двох полів на одній вертикалі, чиї заповнення перетинаються; тепер `adjacent_files_cover_whole_neighbouring_files` має здвоєних пішаків |
+| `beast-core/src/types/square_set.rs:113` | `\|` → `^` у `SquareSet::adjacent_files` | прогалина | жоден тест не мав двох полів на одній вертикалі, чиї заповнення перетинаються; тепер `adjacent_files_cover_whole_neighbouring_files` має здвоєних пішаків |
+| `beast-core/src/attacks/reference.rs:81` | `\|` → `^` у `jumps` | еквівалентний | зсуви коня чи короля ведуть на різні поля, тож кожне поле додається один раз |
+| `beast-core/src/attacks/reference.rs:72` | `\|` → `^` у `queen_attacks` | еквівалентний | діагональні й прямі промені з одного поля не перетинаються |
+| `beast-eval/src/classical/params.rs:315` | `<` → `<=` у `InitiativeParams::per_attackers` | еквівалентний | коли `count` дорівнює останньому індексу, обидва беруть останню вагу |
+| `beast-search/src/policy.rs:46` | `SearchPolicy::qsearch_see_threshold` повертає `0` | еквівалентний | типова реалізація вже повертає 0 |
+| `beast-search/src/policy.rs:61` | `SearchPolicy::allow_null_move` повертає `true` | еквівалентний | типова реалізація вже повертає це значення |
+| `beast-search/src/policy.rs:70` | `SearchPolicy::allow_futility` повертає `true` | еквівалентний | типова реалізація вже повертає це значення |
+| `beast-search/src/policy.rs:79` | `SearchPolicy::lmr_adjustment` повертає `0` | еквівалентний | типова реалізація вже повертає це значення |
+| `beast-search/src/pvs.rs:310` | `/` → `*` у `Search::null_move` | прогалина | жоден тест не фіксував скорочення null-move; тепер це `null_move_depth`, яку перевіряє `null_move_depth_grows_with_a_quarter_of_the_depth` |
+| `beast-search/src/qsearch.rs:52` | `>` → `>=` у `Search::qsearch` | еквівалентний | оцінка, що дорівнює alpha, встановлює alpha в те саме значення, і вона лишається нижче beta |
+| `beast-search/src/qsearch.rs:75` | `>` → `>=` у `Search::evasions` | еквівалентний | оцінка, що дорівнює alpha, встановлює alpha в те саме значення, і вона лишається нижче beta |
+| `beast-search/src/tt.rs:174` | `\|` → `^` у `TranspositionTable::store` | еквівалентний | межа займає два нижні біти, а покоління — біти над ними |
+| `beast-search/src/tt.rs:186` | `>` → `>=` у `to_storage` | еквівалентний | оцінка мату ніколи не дорівнює 0, тож перевірка знака однакова з 0 і без |
+| `beast-search/src/tt.rs:206` | `>` → `>=` у `from_storage` | еквівалентний | оцінка мату ніколи не дорівнює 0, тож перевірка знака однакова з 0 і без |
+| `beast-style/src/profile.rs:265` | `-` → `+` у `rounded_between` | прогалина | кожен профіль іде від нейтрального значення 0, тож інший початок не перевірявся; тепер його перевіряє `rounded_between_starts_from_the_first_value` |
 
 ## Обмеження
 

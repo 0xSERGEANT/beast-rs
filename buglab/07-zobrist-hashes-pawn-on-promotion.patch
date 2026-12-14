@@ -1,0 +1,16 @@
+Defect: The key adds the pawn rather than the promoted piece on the destination.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..15104ab 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -61,7 +61,7 @@ pub fn make_move(&mut self, mv: Move) {
+ 
+         let placed = mv.promotion().map_or(piece, |kind| Piece::new(us, kind));
+         self.board.put(to, placed);
+-        key ^= zobrist::piece(placed, to);
++        key ^= zobrist::piece(piece, to);
+         if mv.kind() == MoveKind::Castling
+             && let Some(path) = CastlingPath::ending_on(to)
+         {

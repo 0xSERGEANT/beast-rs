@@ -1,0 +1,16 @@
+Defect: The static exchange values the capturing piece as the captured one.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/see.rs b/crates/beast-core/src/position/see.rs
+index 296d162..f987ab4 100644
+--- a/crates/beast-core/src/position/see.rs
++++ b/crates/beast-core/src/position/see.rs
+@@ -59,7 +59,7 @@ pub fn see_ge(&self, mv: Move, threshold: i32) -> bool {
+         if swap < 0 {
+             return false;
+         }
+-        swap = value(from) - swap;
++        swap = value(to) - swap;
+         if swap <= 0 {
+             return true;
+         }

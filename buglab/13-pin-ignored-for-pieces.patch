@@ -1,0 +1,17 @@
+Defect: Pinned knights, bishops, rooks and queens move off the pin line.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/movegen.rs b/crates/beast-core/src/position/movegen.rs
+index 4ebcdbc..61d264f 100644
+--- a/crates/beast-core/src/position/movegen.rs
++++ b/crates/beast-core/src/position/movegen.rs
+@@ -258,9 +258,6 @@ fn generate_moves(&self, out: &mut MoveList, noisy: bool, quiet: bool) {
+             while let Some(from) = pieces.pop_lsb() {
+                 let mut to_set =
+                     piece_attacks(Piece::new(us, kind), from, occupied) & targets & check_mask;
+-                if pinned.contains(from) {
+-                    to_set &= Bitboard::line(king, from);
+-                }
+                 while let Some(to) = to_set.pop_lsb() {
+                     out.push(Move::new(from, to));
+                 }

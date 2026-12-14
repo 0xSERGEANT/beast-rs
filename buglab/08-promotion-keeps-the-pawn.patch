@@ -1,0 +1,16 @@
+Defect: A promotion leaves a pawn on the last rank.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..7855ede 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -59,7 +59,7 @@ pub fn make_move(&mut self, mv: Move) {
+             state.halfmove_clock = 0;
+         }
+ 
+-        let placed = mv.promotion().map_or(piece, |kind| Piece::new(us, kind));
++        let placed = piece;
+         self.board.put(to, placed);
+         key ^= zobrist::piece(placed, to);
+         if mv.kind() == MoveKind::Castling

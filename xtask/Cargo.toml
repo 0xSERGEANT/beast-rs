@@ -11,6 +11,8 @@ publish.workspace = true
 anyhow.workspace = true
 cargo_metadata.workspace = true
 pulldown-cmark.workspace = true
+# Reads the JSON summary of `cargo llvm-cov` for the coverage threshold (ADR 0069).
+serde_json.workspace = true
 # The independent judge of the games of `cargo xtask match` (ADR 0047).
 shakmaty.workspace = true
 

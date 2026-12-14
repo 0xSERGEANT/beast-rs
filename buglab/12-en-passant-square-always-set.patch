@@ -1,0 +1,16 @@
+Defect: A double step always sets the en passant square, even when no capture can follow.
+Base: e44e92f
+
+diff --git a/crates/beast-core/src/position/make.rs b/crates/beast-core/src/position/make.rs
+index d3c097a..05a8776 100644
+--- a/crates/beast-core/src/position/make.rs
++++ b/crates/beast-core/src/position/make.rs
+@@ -85,7 +85,7 @@ pub fn make_move(&mut self, mv: Move) {
+             if from.rank().index().abs_diff(to.rank().index()) == 2 {
+                 // The square the pawn passed, halfway between its origin and its destination.
+                 let passed = Square::from_low_bits(u8::midpoint(from.index(), to.index()));
+-                if self.en_passant_is_legal(passed) {
++                if passed.index() < 64 {
+                     state.en_passant = Some(passed);
+                     key ^= zobrist::en_passant(passed.file());
+                 }
