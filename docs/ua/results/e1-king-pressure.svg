@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="752" height="220" viewBox="0 0 752 220" role="img" aria-label="King pressure: attackers of the enemy king zone per move">
+<title>King pressure: attackers of the enemy king zone per move</title>
+<style>svg{--surface:#ffffff;--page:#f4f5f7;--border:#e3e5e8;--text:#191919;--muted:#666666;--grid:#ececec;--axis:#8a8a8a;--band:#f7f8fa;--hover:#eaf2fc;--blue:#257de0;--orange:#f47230;--whisker:#191919;}@media (prefers-color-scheme: dark){svg{--surface:#191919;--page:#111111;--border:#2e2e2e;--text:#efefef;--muted:#9c9c9c;--grid:#2a2a2a;--axis:#6b6b6b;--band:#1f1f1f;--hover:#1f2a3a;--blue:#338ced;--orange:#e76624;--whisker:#efefef;}}.chart text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px;fill:var(--text)}.chart .surface{fill:var(--surface)}.chart .title{font-size:15px;font-weight:650}.chart .subtitle,.chart .tick,.chart .interval{fill:var(--muted)}.chart .heading{fill:var(--muted);font-size:11px;font-weight:650;letter-spacing:.06em}.chart .band{fill:var(--band)}.chart .stripe{fill:transparent}.chart .row:hover .band,.chart .row:hover .stripe{fill:var(--hover)}.chart .grid{stroke:var(--grid);stroke-width:1}.chart .axis{stroke:var(--axis);stroke-width:1.5}.chart .bar{fill:var(--blue)}.chart .bar.negative{fill:var(--orange)}.chart .ci{stroke:var(--whisker);stroke-width:1.5;stroke-linecap:round}.chart .value{font-weight:650;font-variant-numeric:tabular-nums}.chart .interval{font-variant-numeric:tabular-nums}</style>
+<rect class="surface" width="752" height="220" rx="12"/>
+<text class="title" x="16" y="30">King pressure: attackers of the enemy king zone per move</text>
+<text class="subtitle" x="16" y="50">e1-quick · 95% interval · 500 games per match against level-0</text>
+<line class="grid" x1="126.0" y1="66" x2="126.0" y2="186"/><text class="tick" x="126.0" y="206.0" text-anchor="middle">0.0</text>
+<line class="grid" x1="216.3" y1="66" x2="216.3" y2="186"/><text class="tick" x="216.3" y="206.0" text-anchor="middle">0.2</text>
+<line class="grid" x1="306.6" y1="66" x2="306.6" y2="186"/><text class="tick" x="306.6" y="206.0" text-anchor="middle">0.4</text>
+<line class="grid" x1="396.9" y1="66" x2="396.9" y2="186"/><text class="tick" x="396.9" y="206.0" text-anchor="middle">0.6</text>
+<line class="grid" x1="487.2" y1="66" x2="487.2" y2="186"/><text class="tick" x="487.2" y="206.0" text-anchor="middle">0.8</text>
+<g class="row" data-tip="level-0.25 against level-0: 0.773 [0.743, 0.803]"><title>level-0.25 against level-0: 0.773 [0.743, 0.803]</title><rect class="band" x="16" y="66.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="85.0" text-anchor="end">level-0.25</text>
+<path class="bar" d="M126.0,73.0H470.9Q474.9,73.0 474.9,77.0V85.0Q474.9,89.0 470.9,89.0H126.0Z"/>
+<line class="ci" x1="461.5" y1="81.0" x2="488.4" y2="81.0"/><line class="ci" x1="461.5" y1="77.0" x2="461.5" y2="85.0"/><line class="ci" x1="488.4" y1="77.0" x2="488.4" y2="85.0"/>
+<text x="562.0" y="85.0"><tspan class="value">0.773</tspan><tspan class="interval" dx="8">[0.743, 0.803]</tspan></text></g>
+<g class="row" data-tip="level-0.5 against level-0: 0.828 [0.797, 0.859]"><title>level-0.5 against level-0: 0.828 [0.797, 0.859]</title><rect class="stripe" x="16" y="96.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="115.0" text-anchor="end">level-0.5</text>
+<path class="bar" d="M126.0,103.0H495.9Q499.9,103.0 499.9,107.0V115.0Q499.9,119.0 495.9,119.0H126.0Z"/>
+<line class="ci" x1="485.9" y1="111.0" x2="513.9" y2="111.0"/><line class="ci" x1="485.9" y1="107.0" x2="485.9" y2="115.0"/><line class="ci" x1="513.9" y1="107.0" x2="513.9" y2="115.0"/>
+<text x="562.0" y="115.0"><tspan class="value">0.828</tspan><tspan class="interval" dx="8">[0.797, 0.859]</tspan></text></g>
+<g class="row" data-tip="level-0.75 against level-0: 0.850 [0.819, 0.882]"><title>level-0.75 against level-0: 0.850 [0.819, 0.882]</title><rect class="band" x="16" y="126.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="145.0" text-anchor="end">level-0.75</text>
+<path class="bar" d="M126.0,133.0H505.8Q509.8,133.0 509.8,137.0V145.0Q509.8,149.0 505.8,149.0H126.0Z"/>
+<line class="ci" x1="495.7" y1="141.0" x2="524.0" y2="141.0"/><line class="ci" x1="495.7" y1="137.0" x2="495.7" y2="145.0"/><line class="ci" x1="524.0" y1="137.0" x2="524.0" y2="145.0"/>
+<text x="562.0" y="145.0"><tspan class="value">0.850</tspan><tspan class="interval" dx="8">[0.819, 0.882]</tspan></text></g>
+<g class="row" data-tip="level-1 against level-0: 0.855 [0.824, 0.886]"><title>level-1 against level-0: 0.855 [0.824, 0.886]</title><rect class="stripe" x="16" y="156.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="175.0" text-anchor="end">level-1</text>
+<path class="bar" d="M126.0,163.0H508.0Q512.0,163.0 512.0,167.0V175.0Q512.0,179.0 508.0,179.0H126.0Z"/>
+<line class="ci" x1="497.9" y1="171.0" x2="526.0" y2="171.0"/><line class="ci" x1="497.9" y1="167.0" x2="497.9" y2="175.0"/><line class="ci" x1="526.0" y1="167.0" x2="526.0" y2="175.0"/>
+<text x="562.0" y="175.0"><tspan class="value">0.855</tspan><tspan class="interval" dx="8">[0.824, 0.886]</tspan></text></g>
+<line class="axis" x1="126.0" y1="66" x2="126.0" y2="186"/>
+</svg>

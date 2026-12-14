@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="752" height="364" viewBox="0 0 752 364" role="img" aria-label="King pressure: attackers of the enemy king zone per move">
+<title>King pressure: attackers of the enemy king zone per move</title>
+<style>svg{--surface:#ffffff;--page:#f4f5f7;--border:#e3e5e8;--text:#191919;--muted:#666666;--grid:#ececec;--axis:#8a8a8a;--band:#f7f8fa;--hover:#eaf2fc;--blue:#257de0;--orange:#f47230;--whisker:#191919;}@media (prefers-color-scheme: dark){svg{--surface:#191919;--page:#111111;--border:#2e2e2e;--text:#efefef;--muted:#9c9c9c;--grid:#2a2a2a;--axis:#6b6b6b;--band:#1f1f1f;--hover:#1f2a3a;--blue:#338ced;--orange:#e76624;--whisker:#efefef;}}.chart text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px;fill:var(--text)}.chart .surface{fill:var(--surface)}.chart .title{font-size:15px;font-weight:650}.chart .subtitle,.chart .tick,.chart .interval{fill:var(--muted)}.chart .heading{fill:var(--muted);font-size:11px;font-weight:650;letter-spacing:.06em}.chart .band{fill:var(--band)}.chart .stripe{fill:transparent}.chart .row:hover .band,.chart .row:hover .stripe{fill:var(--hover)}.chart .grid{stroke:var(--grid);stroke-width:1}.chart .axis{stroke:var(--axis);stroke-width:1.5}.chart .bar{fill:var(--blue)}.chart .bar.negative{fill:var(--orange)}.chart .ci{stroke:var(--whisker);stroke-width:1.5;stroke-linecap:round}.chart .value{font-weight:650;font-variant-numeric:tabular-nums}.chart .interval{font-variant-numeric:tabular-nums}</style>
+<rect class="surface" width="752" height="364" rx="12"/>
+<text class="title" x="16" y="30">King pressure: attackers of the enemy king zone per move</text>
+<text class="subtitle" x="16" y="50">e3-quick · 95% interval · 250 games per match by opponent</text>
+<line class="grid" x1="126.0" y1="66" x2="126.0" y2="330"/><text class="tick" x="126.0" y="350.0" text-anchor="middle">0.0</text>
+<line class="grid" x1="315.4" y1="66" x2="315.4" y2="330"/><text class="tick" x="315.4" y="350.0" text-anchor="middle">0.5</text>
+<line class="grid" x1="504.8" y1="66" x2="504.8" y2="330"/><text class="tick" x="504.8" y="350.0" text-anchor="middle">1.0</text>
+<text class="heading" x="16" y="85.0">AGAINST STOCKFISH-2100</text>
+<g class="row" data-tip="level-0 against stockfish-2100: 0.882 [0.822, 0.942]"><title>level-0 against stockfish-2100: 0.882 [0.822, 0.942]</title><rect class="band" x="16" y="94.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="113.0" text-anchor="end">level-0</text>
+<path class="bar" d="M126.0,101.0H456.0Q460.0,101.0 460.0,105.0V113.0Q460.0,117.0 456.0,117.0H126.0Z"/>
+<line class="ci" x1="437.2" y1="109.0" x2="482.7" y2="109.0"/><line class="ci" x1="437.2" y1="105.0" x2="437.2" y2="113.0"/><line class="ci" x1="482.7" y1="105.0" x2="482.7" y2="113.0"/>
+<text x="562.0" y="113.0"><tspan class="value">0.882</tspan><tspan class="interval" dx="8">[0.822, 0.942]</tspan></text></g>
+<g class="row" data-tip="level-1 against stockfish-2100: 0.994 [0.931, 1.056]"><title>level-1 against stockfish-2100: 0.994 [0.931, 1.056]</title><rect class="stripe" x="16" y="124.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="143.0" text-anchor="end">level-1</text>
+<path class="bar" d="M126.0,131.0H498.3Q502.3,131.0 502.3,135.0V143.0Q502.3,147.0 498.3,147.0H126.0Z"/>
+<line class="ci" x1="478.7" y1="139.0" x2="526.0" y2="139.0"/><line class="ci" x1="478.7" y1="135.0" x2="478.7" y2="143.0"/><line class="ci" x1="526.0" y1="135.0" x2="526.0" y2="143.0"/>
+<text x="562.0" y="143.0"><tspan class="value">0.994</tspan><tspan class="interval" dx="8">[0.931, 1.056]</tspan></text></g>
+<text class="heading" x="16" y="173.0">AGAINST STOCKFISH-2500</text>
+<g class="row" data-tip="level-0 against stockfish-2500: 0.766 [0.712, 0.820]"><title>level-0 against stockfish-2500: 0.766 [0.712, 0.820]</title><rect class="band" x="16" y="182.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="201.0" text-anchor="end">level-0</text>
+<path class="bar" d="M126.0,189.0H412.0Q416.0,189.0 416.0,193.0V201.0Q416.0,205.0 412.0,205.0H126.0Z"/>
+<line class="ci" x1="395.6" y1="197.0" x2="436.4" y2="197.0"/><line class="ci" x1="395.6" y1="193.0" x2="395.6" y2="201.0"/><line class="ci" x1="436.4" y1="193.0" x2="436.4" y2="201.0"/>
+<text x="562.0" y="201.0"><tspan class="value">0.766</tspan><tspan class="interval" dx="8">[0.712, 0.820]</tspan></text></g>
+<g class="row" data-tip="level-1 against stockfish-2500: 0.821 [0.768, 0.874]"><title>level-1 against stockfish-2500: 0.821 [0.768, 0.874]</title><rect class="stripe" x="16" y="212.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="231.0" text-anchor="end">level-1</text>
+<path class="bar" d="M126.0,219.0H433.0Q437.0,219.0 437.0,223.0V231.0Q437.0,235.0 433.0,235.0H126.0Z"/>
+<line class="ci" x1="417.0" y1="227.0" x2="457.0" y2="227.0"/><line class="ci" x1="417.0" y1="223.0" x2="417.0" y2="231.0"/><line class="ci" x1="457.0" y1="223.0" x2="457.0" y2="231.0"/>
+<text x="562.0" y="231.0"><tspan class="value">0.821</tspan><tspan class="interval" dx="8">[0.768, 0.874]</tspan></text></g>
+<text class="heading" x="16" y="261.0">AGAINST STOCKFISH-2650</text>
+<g class="row" data-tip="level-0 against stockfish-2650: 0.625 [0.584, 0.667]"><title>level-0 against stockfish-2650: 0.625 [0.584, 0.667]</title><rect class="band" x="16" y="270.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="289.0" text-anchor="end">level-0</text>
+<path class="bar" d="M126.0,277.0H358.8Q362.8,277.0 362.8,281.0V289.0Q362.8,293.0 358.8,293.0H126.0Z"/>
+<line class="ci" x1="347.1" y1="285.0" x2="378.5" y2="285.0"/><line class="ci" x1="347.1" y1="281.0" x2="347.1" y2="289.0"/><line class="ci" x1="378.5" y1="281.0" x2="378.5" y2="289.0"/>
+<text x="562.0" y="289.0"><tspan class="value">0.625</tspan><tspan class="interval" dx="8">[0.584, 0.667]</tspan></text></g>
+<g class="row" data-tip="level-1 against stockfish-2650: 0.707 [0.662, 0.753]"><title>level-1 against stockfish-2650: 0.707 [0.662, 0.753]</title><rect class="stripe" x="16" y="300.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="319.0" text-anchor="end">level-1</text>
+<path class="bar" d="M126.0,307.0H389.8Q393.8,307.0 393.8,311.0V319.0Q393.8,323.0 389.8,323.0H126.0Z"/>
+<line class="ci" x1="376.6" y1="315.0" x2="411.1" y2="315.0"/><line class="ci" x1="376.6" y1="311.0" x2="376.6" y2="319.0"/><line class="ci" x1="411.1" y1="311.0" x2="411.1" y2="319.0"/>
+<text x="562.0" y="319.0"><tspan class="value">0.707</tspan><tspan class="interval" dx="8">[0.662, 0.753]</tspan></text></g>
+<line class="axis" x1="126.0" y1="66" x2="126.0" y2="330"/>
+</svg>

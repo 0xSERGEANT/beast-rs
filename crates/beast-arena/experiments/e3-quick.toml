@@ -1,0 +1,37 @@
+# E3 at a quarter of its games, 250 per match instead of 1000, for a run that fits in about
+# an hour (ADR 0068); everything else is `e3.toml`, which the full run plays.
+#
+# E3, the opponent strength (design doc, section 12; ADR 0061): the levels 0 and 1.0, each against
+# Stockfish at three levels of `UCI_Elo`, 1000 games each from the first 500 balanced positions
+# with both colors.
+#
+# The levels 2100, 2500 and 2650 are those measured at 50 ms per move nearest to +200, 0 and -200
+# Elo from level 0, by `stockfish.toml` and `stockfish-fine.toml` (ADR 0067).
+name = "e3-quick"
+question = "RQ3"
+games = 250
+positions = "xtask/data/sprt.epd"
+seed = 3
+concurrency = 8
+movetime_ms = 50
+timemargin_ms = 100
+
+[[configuration]]
+name = "level-0"
+level = 0.0
+
+[[configuration]]
+name = "level-1"
+level = 1.0
+
+[[opponent]]
+name = "stockfish-2100"
+stockfish_elo = 2100
+
+[[opponent]]
+name = "stockfish-2500"
+stockfish_elo = 2500
+
+[[opponent]]
+name = "stockfish-2650"
+stockfish_elo = 2650

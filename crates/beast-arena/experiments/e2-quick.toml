@@ -1,0 +1,48 @@
+# E2 at a quarter of its games, 250 per match instead of 1000, for a run that fits in about
+# an hour (ADR 0068); everything else is `e2.toml`, which the full run plays.
+#
+# E2, the ablation (design doc, section 12; ADR 0061): each of the six parameters of the profile
+# alone at level 1.0, each against the same engine at level 0, 1000 games each from the first 500
+# balanced positions with both colors.
+name = "e2-quick"
+question = "RQ1, RQ2"
+games = 250
+positions = "xtask/data/sprt.epd"
+seed = 2
+concurrency = 8
+movetime_ms = 50
+timemargin_ms = 100
+
+[[configuration]]
+name = "only-initiative-weight"
+only = "initiative_weight"
+level = 1.0
+
+[[configuration]]
+name = "only-king-attack-scale"
+only = "king_attack_scale"
+level = 1.0
+
+[[configuration]]
+name = "only-sacrifice-see-margin"
+only = "sacrifice_see_margin"
+level = 1.0
+
+[[configuration]]
+name = "only-king-threat-lmr-relief"
+only = "king_threat_lmr_relief"
+level = 1.0
+
+[[configuration]]
+name = "only-king-threat-no-futility"
+only = "king_threat_no_futility"
+level = 1.0
+
+[[configuration]]
+name = "only-contempt"
+only = "contempt"
+level = 1.0
+
+[[opponent]]
+name = "level-0"
+level = 0.0

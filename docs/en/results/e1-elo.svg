@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="752" height="220" viewBox="0 0 752 220" role="img" aria-label="Strength: Elo against the opponent">
+<title>Strength: Elo against the opponent</title>
+<style>svg{--surface:#ffffff;--page:#f4f5f7;--border:#e3e5e8;--text:#191919;--muted:#666666;--grid:#ececec;--axis:#8a8a8a;--band:#f7f8fa;--hover:#eaf2fc;--blue:#257de0;--orange:#f47230;--whisker:#191919;}@media (prefers-color-scheme: dark){svg{--surface:#191919;--page:#111111;--border:#2e2e2e;--text:#efefef;--muted:#9c9c9c;--grid:#2a2a2a;--axis:#6b6b6b;--band:#1f1f1f;--hover:#1f2a3a;--blue:#338ced;--orange:#e76624;--whisker:#efefef;}}.chart text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px;fill:var(--text)}.chart .surface{fill:var(--surface)}.chart .title{font-size:15px;font-weight:650}.chart .subtitle,.chart .tick,.chart .interval{fill:var(--muted)}.chart .heading{fill:var(--muted);font-size:11px;font-weight:650;letter-spacing:.06em}.chart .band{fill:var(--band)}.chart .stripe{fill:transparent}.chart .row:hover .band,.chart .row:hover .stripe{fill:var(--hover)}.chart .grid{stroke:var(--grid);stroke-width:1}.chart .axis{stroke:var(--axis);stroke-width:1.5}.chart .bar{fill:var(--blue)}.chart .bar.negative{fill:var(--orange)}.chart .ci{stroke:var(--whisker);stroke-width:1.5;stroke-linecap:round}.chart .value{font-weight:650;font-variant-numeric:tabular-nums}.chart .interval{font-variant-numeric:tabular-nums}</style>
+<rect class="surface" width="752" height="220" rx="12"/>
+<text class="title" x="16" y="30">Strength: Elo against the opponent</text>
+<text class="subtitle" x="16" y="50">e1-quick · 95% interval · 500 games per match against level-0</text>
+<line class="grid" x1="226.8" y1="66" x2="226.8" y2="186"/><text class="tick" x="226.8" y="206.0" text-anchor="middle">-100</text>
+<line class="grid" x1="357.6" y1="66" x2="357.6" y2="186"/><text class="tick" x="357.6" y="206.0" text-anchor="middle">-50</text>
+<line class="grid" x1="488.4" y1="66" x2="488.4" y2="186"/><text class="tick" x="488.4" y="206.0" text-anchor="middle">0</text>
+<g class="row" data-tip="level-0.25 against level-0: -11.8 [-38.5, 14.7]"><title>level-0.25 against level-0: -11.8 [-38.5, 14.7]</title><rect class="band" x="16" y="66.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="85.0" text-anchor="end">level-0.25</text>
+<path class="bar negative" d="M488.4,73.0H461.4Q457.4,73.0 457.4,77.0V85.0Q457.4,89.0 461.4,89.0H488.4Z"/>
+<line class="ci" x1="387.6" y1="81.0" x2="526.9" y2="81.0"/><line class="ci" x1="387.6" y1="77.0" x2="387.6" y2="85.0"/><line class="ci" x1="526.9" y1="77.0" x2="526.9" y2="85.0"/>
+<text x="562.0" y="85.0"><tspan class="value">-11.8</tspan><tspan class="interval" dx="8">[-38.5, 14.7]</tspan></text></g>
+<g class="row" data-tip="level-0.5 against level-0: -42.6 [-69.5, -16.2]"><title>level-0.5 against level-0: -42.6 [-69.5, -16.2]</title><rect class="stripe" x="16" y="96.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="115.0" text-anchor="end">level-0.5</text>
+<path class="bar negative" d="M488.4,103.0H380.9Q376.9,103.0 376.9,107.0V115.0Q376.9,119.0 380.9,119.0H488.4Z"/>
+<line class="ci" x1="306.6" y1="111.0" x2="446.0" y2="111.0"/><line class="ci" x1="306.6" y1="107.0" x2="306.6" y2="115.0"/><line class="ci" x1="446.0" y1="107.0" x2="446.0" y2="115.0"/>
+<text x="562.0" y="115.0"><tspan class="value">-42.6</tspan><tspan class="interval" dx="8">[-69.5, -16.2]</tspan></text></g>
+<g class="row" data-tip="level-0.75 against level-0: -53.9 [-81.4, -27.1]"><title>level-0.75 against level-0: -53.9 [-81.4, -27.1]</title><rect class="band" x="16" y="126.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="145.0" text-anchor="end">level-0.75</text>
+<path class="bar negative" d="M488.4,133.0H351.3Q347.3,133.0 347.3,137.0V145.0Q347.3,149.0 351.3,149.0H488.4Z"/>
+<line class="ci" x1="275.4" y1="141.0" x2="417.5" y2="141.0"/><line class="ci" x1="275.4" y1="137.0" x2="275.4" y2="145.0"/><line class="ci" x1="417.5" y1="137.0" x2="417.5" y2="145.0"/>
+<text x="562.0" y="145.0"><tspan class="value">-53.9</tspan><tspan class="interval" dx="8">[-81.4, -27.1]</tspan></text></g>
+<g class="row" data-tip="level-1 against level-0: -101.5 [-131.2, -73.1]"><title>level-1 against level-0: -101.5 [-131.2, -73.1]</title><rect class="stripe" x="16" y="156.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="175.0" text-anchor="end">level-1</text>
+<path class="bar negative" d="M488.4,163.0H227.0Q223.0,163.0 223.0,167.0V175.0Q223.0,179.0 227.0,179.0H488.4Z"/>
+<line class="ci" x1="145.1" y1="171.0" x2="297.3" y2="171.0"/><line class="ci" x1="145.1" y1="167.0" x2="145.1" y2="175.0"/><line class="ci" x1="297.3" y1="167.0" x2="297.3" y2="175.0"/>
+<text x="562.0" y="175.0"><tspan class="value">-101.5</tspan><tspan class="interval" dx="8">[-131.2, -73.1]</tspan></text></g>
+<line class="axis" x1="488.4" y1="66" x2="488.4" y2="186"/>
+</svg>

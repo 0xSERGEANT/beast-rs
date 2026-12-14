@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="752" height="364" viewBox="0 0 752 364" role="img" aria-label="Strength: Elo against the opponent">
+<title>Strength: Elo against the opponent</title>
+<style>svg{--surface:#ffffff;--page:#f4f5f7;--border:#e3e5e8;--text:#191919;--muted:#666666;--grid:#ececec;--axis:#8a8a8a;--band:#f7f8fa;--hover:#eaf2fc;--blue:#257de0;--orange:#f47230;--whisker:#191919;}@media (prefers-color-scheme: dark){svg{--surface:#191919;--page:#111111;--border:#2e2e2e;--text:#efefef;--muted:#9c9c9c;--grid:#2a2a2a;--axis:#6b6b6b;--band:#1f1f1f;--hover:#1f2a3a;--blue:#338ced;--orange:#e76624;--whisker:#efefef;}}.chart text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px;fill:var(--text)}.chart .surface{fill:var(--surface)}.chart .title{font-size:15px;font-weight:650}.chart .subtitle,.chart .tick,.chart .interval{fill:var(--muted)}.chart .heading{fill:var(--muted);font-size:11px;font-weight:650;letter-spacing:.06em}.chart .band{fill:var(--band)}.chart .stripe{fill:transparent}.chart .row:hover .band,.chart .row:hover .stripe{fill:var(--hover)}.chart .grid{stroke:var(--grid);stroke-width:1}.chart .axis{stroke:var(--axis);stroke-width:1.5}.chart .bar{fill:var(--blue)}.chart .bar.negative{fill:var(--orange)}.chart .ci{stroke:var(--whisker);stroke-width:1.5;stroke-linecap:round}.chart .value{font-weight:650;font-variant-numeric:tabular-nums}.chart .interval{font-variant-numeric:tabular-nums}</style>
+<rect class="surface" width="752" height="364" rx="12"/>
+<text class="title" x="16" y="30">Strength: Elo against the opponent</text>
+<text class="subtitle" x="16" y="50">e3-quick · 95% interval · 250 games per match by opponent</text>
+<line class="grid" x1="213.0" y1="66" x2="213.0" y2="330"/><text class="tick" x="213.0" y="350.0" text-anchor="middle">-200</text>
+<line class="grid" x1="333.9" y1="66" x2="333.9" y2="330"/><text class="tick" x="333.9" y="350.0" text-anchor="middle">0</text>
+<line class="grid" x1="454.7" y1="66" x2="454.7" y2="330"/><text class="tick" x="454.7" y="350.0" text-anchor="middle">200</text>
+<text class="heading" x="16" y="85.0">AGAINST STOCKFISH-2100</text>
+<g class="row" data-tip="level-0 against stockfish-2100: 254.2 [205.1, 313.8]"><title>level-0 against stockfish-2100: 254.2 [205.1, 313.8]</title><rect class="band" x="16" y="94.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="113.0" text-anchor="end">level-0</text>
+<path class="bar" d="M333.9,101.0H483.4Q487.4,101.0 487.4,105.0V113.0Q487.4,117.0 483.4,117.0H333.9Z"/>
+<line class="ci" x1="457.8" y1="109.0" x2="523.5" y2="109.0"/><line class="ci" x1="457.8" y1="105.0" x2="457.8" y2="113.0"/><line class="ci" x1="523.5" y1="105.0" x2="523.5" y2="113.0"/>
+<text x="562.0" y="113.0"><tspan class="value">254.2</tspan><tspan class="interval" dx="8">[205.1, 313.8]</tspan></text></g>
+<g class="row" data-tip="level-1 against stockfish-2100: 261.1 [213.0, 319.5]"><title>level-1 against stockfish-2100: 261.1 [213.0, 319.5]</title><rect class="stripe" x="16" y="124.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="143.0" text-anchor="end">level-1</text>
+<path class="bar" d="M333.9,131.0H487.6Q491.6,131.0 491.6,135.0V143.0Q491.6,147.0 487.6,147.0H333.9Z"/>
+<line class="ci" x1="462.6" y1="139.0" x2="526.9" y2="139.0"/><line class="ci" x1="462.6" y1="135.0" x2="462.6" y2="143.0"/><line class="ci" x1="526.9" y1="135.0" x2="526.9" y2="143.0"/>
+<text x="562.0" y="143.0"><tspan class="value">261.1</tspan><tspan class="interval" dx="8">[213.0, 319.5]</tspan></text></g>
+<text class="heading" x="16" y="173.0">AGAINST STOCKFISH-2500</text>
+<g class="row" data-tip="level-0 against stockfish-2500: 51.8 [11.6, 93.5]"><title>level-0 against stockfish-2500: 51.8 [11.6, 93.5]</title><rect class="band" x="16" y="182.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="201.0" text-anchor="end">level-0</text>
+<path class="bar" d="M333.9,189.0H361.2Q365.2,189.0 365.2,193.0V201.0Q365.2,205.0 361.2,205.0H333.9Z"/>
+<line class="ci" x1="340.8" y1="197.0" x2="390.3" y2="197.0"/><line class="ci" x1="340.8" y1="193.0" x2="340.8" y2="201.0"/><line class="ci" x1="390.3" y1="193.0" x2="390.3" y2="201.0"/>
+<text x="562.0" y="201.0"><tspan class="value">51.8</tspan><tspan class="interval" dx="8">[11.6, 93.5]</tspan></text></g>
+<g class="row" data-tip="level-1 against stockfish-2500: 23.7 [-17.0, 65.0]"><title>level-1 against stockfish-2500: 23.7 [-17.0, 65.0]</title><rect class="stripe" x="16" y="212.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="231.0" text-anchor="end">level-1</text>
+<path class="bar" d="M333.9,219.0H344.2Q348.2,219.0 348.2,223.0V231.0Q348.2,235.0 344.2,235.0H333.9Z"/>
+<line class="ci" x1="323.6" y1="227.0" x2="373.1" y2="227.0"/><line class="ci" x1="323.6" y1="223.0" x2="323.6" y2="231.0"/><line class="ci" x1="373.1" y1="223.0" x2="373.1" y2="231.0"/>
+<text x="562.0" y="231.0"><tspan class="value">23.7</tspan><tspan class="interval" dx="8">[-17.0, 65.0]</tspan></text></g>
+<text class="heading" x="16" y="261.0">AGAINST STOCKFISH-2650</text>
+<g class="row" data-tip="level-0 against stockfish-2650: -249.6 [-305.1, -203.4]"><title>level-0 against stockfish-2650: -249.6 [-305.1, -203.4]</title><rect class="band" x="16" y="270.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="289.0" text-anchor="end">level-0</text>
+<path class="bar negative" d="M333.9,277.0H187.0Q183.0,277.0 183.0,281.0V289.0Q183.0,293.0 187.0,293.0H333.9Z"/>
+<line class="ci" x1="149.5" y1="285.0" x2="211.0" y2="285.0"/><line class="ci" x1="149.5" y1="281.0" x2="149.5" y2="289.0"/><line class="ci" x1="211.0" y1="281.0" x2="211.0" y2="289.0"/>
+<text x="562.0" y="289.0"><tspan class="value">-249.6</tspan><tspan class="interval" dx="8">[-305.1, -203.4]</tspan></text></g>
+<g class="row" data-tip="level-1 against stockfish-2650: -258.7 [-312.3, -213.9]"><title>level-1 against stockfish-2650: -258.7 [-312.3, -213.9]</title><rect class="stripe" x="16" y="300.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="319.0" text-anchor="end">level-1</text>
+<path class="bar negative" d="M333.9,307.0H181.5Q177.5,307.0 177.5,311.0V319.0Q177.5,323.0 181.5,323.0H333.9Z"/>
+<line class="ci" x1="145.1" y1="315.0" x2="204.6" y2="315.0"/><line class="ci" x1="145.1" y1="311.0" x2="145.1" y2="319.0"/><line class="ci" x1="204.6" y1="311.0" x2="204.6" y2="319.0"/>
+<text x="562.0" y="319.0"><tspan class="value">-258.7</tspan><tspan class="interval" dx="8">[-312.3, -213.9]</tspan></text></g>
+<line class="axis" x1="333.9" y1="66" x2="333.9" y2="330"/>
+</svg>

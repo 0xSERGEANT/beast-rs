@@ -2,8 +2,8 @@
 # Stockfish at three levels of `UCI_Elo`, 1000 games each from the first 500 balanced positions
 # with both colors.
 #
-# TEMPORARY: the levels 1320, 1600 and 2000 are placeholders until the experiments measure the
-# actual strength of each level at 50 ms per move and choose levels close to the engine.
+# The levels 2100, 2500 and 2650 are those measured at 50 ms per move nearest to +200, 0 and -200
+# Elo from level 0, by `stockfish.toml` and `stockfish-fine.toml` (ADR 0067).
 name = "e3"
 question = "RQ3"
 games = 1000
@@ -22,13 +22,13 @@ name = "level-1"
 level = 1.0
 
 [[opponent]]
-name = "stockfish-1320"
-stockfish_elo = 1320
+name = "stockfish-2100"
+stockfish_elo = 2100
 
 [[opponent]]
-name = "stockfish-1600"
-stockfish_elo = 1600
+name = "stockfish-2500"
+stockfish_elo = 2500
 
 [[opponent]]
-name = "stockfish-2000"
-stockfish_elo = 2000
+name = "stockfish-2650"
+stockfish_elo = 2650

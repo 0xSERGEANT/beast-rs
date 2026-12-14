@@ -1,0 +1,61 @@
+# The calibration of MAX (design doc, section 10; ADR 0065, ADR 0066): the MAX of ADR 0058,
+# 1.0 / 2.0 / 200 / 2 / true / 50, temporary until this calibration, moved from NEUTRAL by the
+# multipliers 0.5, 1, 1.5 and 2, each against the same engine at level 0, 400 games each from the
+# first 200 balanced positions with both colors. MAX is the largest multiplier whose Elo is not
+# below -100, which was 1.
+name = "max"
+question = "MAX"
+games = 400
+positions = "xtask/data/sprt.epd"
+seed = 1
+concurrency = 8
+movetime_ms = 50
+timemargin_ms = 100
+
+[[configuration]]
+name = "scale-0.5"
+
+[configuration.profile]
+initiative_weight = 0.5
+king_attack_scale = 1.5
+sacrifice_see_margin = 100
+king_threat_lmr_relief = 1
+king_threat_no_futility = true
+contempt = 25
+
+[[configuration]]
+name = "scale-1"
+
+[configuration.profile]
+initiative_weight = 1.0
+king_attack_scale = 2.0
+sacrifice_see_margin = 200
+king_threat_lmr_relief = 2
+king_threat_no_futility = true
+contempt = 50
+
+[[configuration]]
+name = "scale-1.5"
+
+[configuration.profile]
+initiative_weight = 1.5
+king_attack_scale = 2.5
+sacrifice_see_margin = 300
+king_threat_lmr_relief = 3
+king_threat_no_futility = true
+contempt = 75
+
+[[configuration]]
+name = "scale-2"
+
+[configuration.profile]
+initiative_weight = 2.0
+king_attack_scale = 3.0
+sacrifice_see_margin = 400
+king_threat_lmr_relief = 4
+king_threat_no_futility = true
+contempt = 100
+
+[[opponent]]
+name = "level-0"
+level = 0.0

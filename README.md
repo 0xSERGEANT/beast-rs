@@ -55,7 +55,11 @@ wsl --cd "%CD%" -- /home/<user>/fastchess/fastchess %*
 
 The experiments of section 12 of the design doc are TOML files in
 [`crates/beast-arena/experiments/`](crates/beast-arena/experiments): `e1.toml`, the aggression
-scale, `e2.toml`, the ablation of each parameter, and `e3.toml`, the games against Stockfish. One
+scale, `e2.toml`, the ablation of each parameter, and `e3.toml`, the games against Stockfish;
+`max.toml` is the calibration of the most aggressive profile, and `stockfish.toml` and
+`stockfish-fine.toml` measure the levels of Stockfish that `e3.toml` plays, and `e1-quick.toml`,
+`e2-quick.toml` and `e3-quick.toml` are E1 to E3 at a quarter of their games, the runs behind
+[docs/en/results.md](docs/en/results.md). One
 command reproduces an experiment from the workspace root; it needs fastchess in `FASTCHESS`, as
 above, and for `e3.toml` a Stockfish executable in `STOCKFISH`:
 
@@ -138,6 +142,8 @@ git config core.hooksPath .githooks
 
 ## Documentation
 
+- [Results](docs/en/results.md): the answers to the research questions from E1 to E3, with 95%
+  intervals and charts (Ukrainian: [docs/ua/results.md](docs/ua/results.md))
 - [Design doc](docs/en/design.md) (Ukrainian original: [docs/ua/design.md](docs/ua/design.md))
 - [Architecture](ARCHITECTURE.md): crates, allowed dependencies, where to find things
 - [Architecture decisions](docs/en/decisions/) (MADR 4; Ukrainian originals in

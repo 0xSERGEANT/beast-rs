@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="863.6" height="280" viewBox="0 0 863.6 280" role="img" aria-label="King pressure: attackers of the enemy king zone per move">
+<title>King pressure: attackers of the enemy king zone per move</title>
+<style>svg{--surface:#ffffff;--page:#f4f5f7;--border:#e3e5e8;--text:#191919;--muted:#666666;--grid:#ececec;--axis:#8a8a8a;--band:#f7f8fa;--hover:#eaf2fc;--blue:#257de0;--orange:#f47230;--whisker:#191919;}@media (prefers-color-scheme: dark){svg{--surface:#191919;--page:#111111;--border:#2e2e2e;--text:#efefef;--muted:#9c9c9c;--grid:#2a2a2a;--axis:#6b6b6b;--band:#1f1f1f;--hover:#1f2a3a;--blue:#338ced;--orange:#e76624;--whisker:#efefef;}}.chart text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px;fill:var(--text)}.chart .surface{fill:var(--surface)}.chart .title{font-size:15px;font-weight:650}.chart .subtitle,.chart .tick,.chart .interval{fill:var(--muted)}.chart .heading{fill:var(--muted);font-size:11px;font-weight:650;letter-spacing:.06em}.chart .band{fill:var(--band)}.chart .stripe{fill:transparent}.chart .row:hover .band,.chart .row:hover .stripe{fill:var(--hover)}.chart .grid{stroke:var(--grid);stroke-width:1}.chart .axis{stroke:var(--axis);stroke-width:1.5}.chart .bar{fill:var(--blue)}.chart .bar.negative{fill:var(--orange)}.chart .ci{stroke:var(--whisker);stroke-width:1.5;stroke-linecap:round}.chart .value{font-weight:650;font-variant-numeric:tabular-nums}.chart .interval{font-variant-numeric:tabular-nums}</style>
+<rect class="surface" width="863.6" height="280" rx="12"/>
+<text class="title" x="16" y="30">King pressure: attackers of the enemy king zone per move</text>
+<text class="subtitle" x="16" y="50">e2-quick · 95% interval · 250 games per match against level-0</text>
+<line class="grid" x1="237.6" y1="66" x2="237.6" y2="246"/><text class="tick" x="237.6" y="266.0" text-anchor="middle">0.0</text>
+<line class="grid" x1="327.7" y1="66" x2="327.7" y2="246"/><text class="tick" x="327.7" y="266.0" text-anchor="middle">0.2</text>
+<line class="grid" x1="417.9" y1="66" x2="417.9" y2="246"/><text class="tick" x="417.9" y="266.0" text-anchor="middle">0.4</text>
+<line class="grid" x1="508.0" y1="66" x2="508.0" y2="246"/><text class="tick" x="508.0" y="266.0" text-anchor="middle">0.6</text>
+<line class="grid" x1="598.2" y1="66" x2="598.2" y2="246"/><text class="tick" x="598.2" y="266.0" text-anchor="middle">0.8</text>
+<g class="row" data-tip="only-initiative-weight against level-0: 0.819 [0.773, 0.865]"><title>only-initiative-weight against level-0: 0.819 [0.773, 0.865]</title><rect class="band" x="16" y="66.0" width="831.6" height="30" rx="4"/>
+<text x="225.6" y="85.0" text-anchor="end">only-initiative-weight</text>
+<path class="bar" d="M237.6,73.0H603.0Q607.0,73.0 607.0,77.0V85.0Q607.0,89.0 603.0,89.0H237.6Z"/>
+<line class="ci" x1="586.2" y1="81.0" x2="627.7" y2="81.0"/><line class="ci" x1="586.2" y1="77.0" x2="586.2" y2="85.0"/><line class="ci" x1="627.7" y1="77.0" x2="627.7" y2="85.0"/>
+<text x="673.6" y="85.0"><tspan class="value">0.819</tspan><tspan class="interval" dx="8">[0.773, 0.865]</tspan></text></g>
+<g class="row" data-tip="only-king-attack-scale against level-0: 0.841 [0.795, 0.887]"><title>only-king-attack-scale against level-0: 0.841 [0.795, 0.887]</title><rect class="stripe" x="16" y="96.0" width="831.6" height="30" rx="4"/>
+<text x="225.6" y="115.0" text-anchor="end">only-king-attack-scale</text>
+<path class="bar" d="M237.6,103.0H612.9Q616.9,103.0 616.9,107.0V115.0Q616.9,119.0 612.9,119.0H237.6Z"/>
+<line class="ci" x1="596.2" y1="111.0" x2="637.6" y2="111.0"/><line class="ci" x1="596.2" y1="107.0" x2="596.2" y2="115.0"/><line class="ci" x1="637.6" y1="107.0" x2="637.6" y2="115.0"/>
+<text x="673.6" y="115.0"><tspan class="value">0.841</tspan><tspan class="interval" dx="8">[0.795, 0.887]</tspan></text></g>
+<g class="row" data-tip="only-sacrifice-see-margin against level-0: 0.752 [0.711, 0.793]"><title>only-sacrifice-see-margin against level-0: 0.752 [0.711, 0.793]</title><rect class="band" x="16" y="126.0" width="831.6" height="30" rx="4"/>
+<text x="225.6" y="145.0" text-anchor="end">only-sacrifice-see-margin</text>
+<path class="bar" d="M237.6,133.0H572.4Q576.4,133.0 576.4,137.0V145.0Q576.4,149.0 572.4,149.0H237.6Z"/>
+<line class="ci" x1="557.9" y1="141.0" x2="595.0" y2="141.0"/><line class="ci" x1="557.9" y1="137.0" x2="557.9" y2="145.0"/><line class="ci" x1="595.0" y1="137.0" x2="595.0" y2="145.0"/>
+<text x="673.6" y="145.0"><tspan class="value">0.752</tspan><tspan class="interval" dx="8">[0.711, 0.793]</tspan></text></g>
+<g class="row" data-tip="only-king-threat-lmr-relief against level-0: 0.691 [0.652, 0.730]"><title>only-king-threat-lmr-relief against level-0: 0.691 [0.652, 0.730]</title><rect class="stripe" x="16" y="156.0" width="831.6" height="30" rx="4"/>
+<text x="225.6" y="175.0" text-anchor="end">only-king-threat-lmr-relief</text>
+<path class="bar" d="M237.6,163.0H544.9Q548.9,163.0 548.9,167.0V175.0Q548.9,179.0 544.9,179.0H237.6Z"/>
+<line class="ci" x1="531.3" y1="171.0" x2="566.4" y2="171.0"/><line class="ci" x1="531.3" y1="167.0" x2="531.3" y2="175.0"/><line class="ci" x1="566.4" y1="167.0" x2="566.4" y2="175.0"/>
+<text x="673.6" y="175.0"><tspan class="value">0.691</tspan><tspan class="interval" dx="8">[0.652, 0.730]</tspan></text></g>
+<g class="row" data-tip="only-king-threat-no-futility against level-0: 0.738 [0.695, 0.780]"><title>only-king-threat-no-futility against level-0: 0.738 [0.695, 0.780]</title><rect class="band" x="16" y="186.0" width="831.6" height="30" rx="4"/>
+<text x="225.6" y="205.0" text-anchor="end">only-king-threat-no-futility</text>
+<path class="bar" d="M237.6,193.0H566.1Q570.1,193.0 570.1,197.0V205.0Q570.1,209.0 566.1,209.0H237.6Z"/>
+<line class="ci" x1="551.1" y1="201.0" x2="589.0" y2="201.0"/><line class="ci" x1="551.1" y1="197.0" x2="551.1" y2="205.0"/><line class="ci" x1="589.0" y1="197.0" x2="589.0" y2="205.0"/>
+<text x="673.6" y="205.0"><tspan class="value">0.738</tspan><tspan class="interval" dx="8">[0.695, 0.780]</tspan></text></g>
+<g class="row" data-tip="only-contempt against level-0: 0.738 [0.700, 0.776]"><title>only-contempt against level-0: 0.738 [0.700, 0.776]</title><rect class="stripe" x="16" y="216.0" width="831.6" height="30" rx="4"/>
+<text x="225.6" y="235.0" text-anchor="end">only-contempt</text>
+<path class="bar" d="M237.6,223.0H566.3Q570.3,223.0 570.3,227.0V235.0Q570.3,239.0 566.3,239.0H237.6Z"/>
+<line class="ci" x1="553.3" y1="231.0" x2="587.3" y2="231.0"/><line class="ci" x1="553.3" y1="227.0" x2="553.3" y2="235.0"/><line class="ci" x1="587.3" y1="227.0" x2="587.3" y2="235.0"/>
+<text x="673.6" y="235.0"><tspan class="value">0.738</tspan><tspan class="interval" dx="8">[0.700, 0.776]</tspan></text></g>
+<line class="axis" x1="237.6" y1="66" x2="237.6" y2="246"/>
+</svg>
