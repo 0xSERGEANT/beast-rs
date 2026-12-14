@@ -1,0 +1,181 @@
+# Results
+
+This document answers the research questions of section 1 of the [design doc](design.md) with the
+experiments E1 to E3 of its section 12. The runs are those of
+[ADR 0068](decisions/0068-quarter-scale-runs-of-e1-to-e3.md): every planned configuration and
+opponent, at a quarter of the planned games, 500 per match in E1 and 250 in E2 and E3, so the
+intervals are about twice as wide as those of the full plan. Every Elo is that of the
+configuration against its opponent, with its 95% interval under the pentanomial model, and every
+metric has its 95% interval over the games ([ADR 0063](decisions/0063-pentanomial-statistics-and-charts.md)).
+
+## Setup
+
+| What | Value |
+| --- | --- |
+| Engine | `beast-uci` of commit `c5edd3d`, the profiles passed as `StyleFile` |
+| Aggression axis | `NEUTRAL` to `MAX` = 1.0, 2.0, 200, 2, true, 50 ([ADR 0066](decisions/0066-calibration-of-the-max-profile.md)) |
+| Stockfish | 17.1, the Debian package `stockfish` 17-1, `UCI_LimitStrength=true`, `UCI_Elo` 2100, 2500 and 2650 ([ADR 0067](decisions/0067-stockfish-levels-of-e3.md)), one thread, 16 MB of hash |
+| Time control | 50 ms per move (`st=0.05`), with a margin of 100 ms |
+| Positions | the first 250 (E1) or 125 (E2, E3) balanced positions of `xtask/data/sprt.epd`, each played twice with the colors swapped |
+| Runner | fastchess 1.8.3, eight games at once |
+| Machine | AMD Ryzen 7 4800H, 16 logical CPUs, Windows 11 with fastchess in WSL Debian |
+| Duration | E1 31 minutes, E2 23 minutes, E3 21 minutes, on 2026-12-14 |
+
+The metrics count the moves of the configuration only
+([ADR 0062](decisions/0062-style-metrics-and-csv.md)): the sacrifice rate is the share of its moves
+whose static exchange loses more than a pawn, the king pressure the mean number of its knights,
+bishops, rooks and queens that attack the enemy king zone after its move, the decisiveness the share
+of games won or lost, and the length the plies played. Level 0 is only ever the opponent in E1 and
+E2, so its own metrics are not measured there.
+
+## Reproduction
+
+The runs reproduce from the workspace root of commit `a937c06`, with fastchess in
+`FASTCHESS` and Stockfish in `STOCKFISH`:
+
+```bash
+cargo xtask experiment crates/beast-arena/experiments/e1-quick.toml
+cargo xtask experiment crates/beast-arena/experiments/e2-quick.toml
+cargo xtask experiment crates/beast-arena/experiments/e3-quick.toml
+```
+
+Each writes `target/arena/<name>/` with the PGN of every match, `games.csv`, `metrics.csv`,
+`stats.csv`, the charts and `report.html`. The full plan of section 12 runs the same way on
+`e1.toml`, `e2.toml` and `e3.toml`. The raw data stays out of git; the charts below are copies of
+those of the runs. With a time control in milliseconds the games are not deterministic, so a rerun
+gives other games and numbers within the intervals.
+
+## RQ1. Strength along the aggression axis
+
+E1 plays each level of the axis against level 0.
+
+| Level | Pairs | LL · LD · DD/WL · WD · WW | Score | Elo [95%] |
+| --- | --- | --- | --- | --- |
+| level-0.25 | 250 | 43 · 39 · 91 · 46 · 31 | 0.483 | −11.8 [−38.5, +14.7] |
+| level-0.5 | 250 | 53 · 41 · 93 · 40 · 23 | 0.439 | −42.6 [−69.5, −16.2] |
+| level-0.75 | 250 | 53 · 53 · 89 · 28 · 27 | 0.423 | −53.9 [−81.4, −27.1] |
+| level-1 | 250 | 77 · 54 · 71 · 30 · 18 | 0.358 | −101.5 [−131.2, −73.1] |
+
+![Elo of each level against level 0](results/e1-elo.svg)
+
+**Answer.** The strength falls steadily as the aggression rises. Level 0.25 is not distinguishable
+from level 0, −11.8 with an interval that holds 0; from level 0.5 on every level is weaker than
+level 0 beyond its interval, −42.6 at 0.5 and −53.9 at 0.75, which overlap, and −101.5 at 1.0. The
+−101.5 of level 1.0 agrees with the −80.4 of the calibration within both intervals.
+
+## RQ2. Style along the aggression axis
+
+| Level | Sacrifices / move | King pressure | Decisive | Plies |
+| --- | --- | --- | --- | --- |
+| level-0.25 | 0.0126 [0.0109, 0.0142] | 0.773 [0.743, 0.803] | 0.794 [0.759, 0.829] | 139.4 [134.1, 144.6] |
+| level-0.5 | 0.0153 [0.0135, 0.0171] | 0.828 [0.797, 0.859] | 0.786 [0.750, 0.822] | 136.5 [131.3, 141.8] |
+| level-0.75 | 0.0134 [0.0119, 0.0148] | 0.850 [0.819, 0.882] | 0.778 [0.742, 0.814] | 134.2 [129.0, 139.4] |
+| level-1 | 0.0146 [0.0131, 0.0162] | 0.855 [0.824, 0.886] | 0.812 [0.778, 0.846] | 138.0 [132.5, 143.5] |
+
+![King pressure of each level](results/e1-king-pressure.svg)
+
+![Sacrifices per move of each level](results/e1-sacrifice-rate.svg)
+
+![Share of decisive games of each level](results/e1-decisiveness.svg)
+
+E2 turns on each parameter of the profile alone at its value in `MAX`, against level 0.
+
+| Parameter alone | Pairs | LL · LD · DD/WL · WD · WW | Score | Elo [95%] |
+| --- | --- | --- | --- | --- |
+| only-initiative-weight | 125 | 17 · 21 · 46 · 26 · 15 | 0.502 | +1.4 [−34.8, +37.6] |
+| only-king-attack-scale | 125 | 18 · 15 · 51 · 25 · 16 | 0.512 | +8.3 [−27.8, +44.7] |
+| only-sacrifice-see-margin | 125 | 15 · 32 · 39 · 26 · 13 | 0.480 | −13.9 [−49.7, +21.6] |
+| only-king-threat-lmr-relief | 125 | 22 · 22 · 41 · 27 · 13 | 0.474 | −18.1 [−55.9, +19.3] |
+| only-king-threat-no-futility | 125 | 18 · 23 · 46 · 22 · 16 | 0.490 | −6.9 [−43.8, +29.7] |
+| only-contempt | 125 | 14 · 19 · 51 · 21 · 20 | 0.528 | +19.5 [−16.5, +55.9] |
+
+| Parameter alone | Sacrifices / move | King pressure | Decisive | Plies |
+| --- | --- | --- | --- | --- |
+| only-initiative-weight | 0.0128 [0.0107, 0.0149] | 0.819 [0.773, 0.865] | 0.716 [0.660, 0.772] | 127.2 [120.6, 133.8] |
+| only-king-attack-scale | 0.0127 [0.0109, 0.0145] | 0.841 [0.795, 0.887] | 0.800 [0.750, 0.850] | 138.1 [130.9, 145.2] |
+| only-sacrifice-see-margin | 0.0145 [0.0124, 0.0167] | 0.752 [0.711, 0.793] | 0.728 [0.673, 0.783] | 128.4 [122.1, 134.7] |
+| only-king-threat-lmr-relief | 0.0140 [0.0119, 0.0161] | 0.691 [0.652, 0.730] | 0.772 [0.720, 0.824] | 134.0 [127.0, 141.0] |
+| only-king-threat-no-futility | 0.0137 [0.0099, 0.0174] | 0.738 [0.695, 0.780] | 0.780 [0.729, 0.831] | 138.3 [132.1, 144.5] |
+| only-contempt | 0.0124 [0.0106, 0.0143] | 0.738 [0.700, 0.776] | 0.784 [0.733, 0.835] | 145.2 [136.7, 153.7] |
+
+![Elo of each parameter alone against level 0](results/e2-elo.svg)
+
+![King pressure of each parameter alone](results/e2-king-pressure.svg)
+
+![Sacrifices per move of each parameter alone](results/e2-sacrifice-rate.svg)
+
+**Answer.** In part. The king pressure follows the coefficient: it rises at every level, from
+0.773 at 0.25 to 0.855 at 1.0, beyond the interval of 0.25 from level 0.5 on, and in E2 it comes
+from the evaluation, `king_attack_scale` alone giving 0.841 and `initiative_weight` alone 0.819,
+against 0.691 to 0.752 for the search parameters. The sacrifice rate is higher at every level from
+0.5 on than at 0.25, but it does not grow with the level: 0.0153 at 0.5 and 0.0134 at 0.75. The
+static exchange counts in multiples of 100, so the `sacrifice_see_margin` of 50 at level 0.25 does
+nothing and those of 100 and 150 at 0.5 and 0.75 act alike; in E2 the search parameters,
+`sacrifice_see_margin` and `king_threat_lmr_relief`, give the most sacrifices. The share of decisive
+games does not follow the coefficient, between 0.778 and 0.812 with overlapping intervals, and
+neither does the game length.
+
+No parameter alone costs measurable strength: every interval of E2 holds 0, while all six together
+at level 1.0 cost 101.5 Elo, so the loss comes from the parameters acting together rather than from
+one of them. E1 and E2 play different numbers of positions, the first 250 and the first 125, so
+their numbers compare only roughly.
+
+## RQ3. Aggression against opponents of different strength
+
+E3 plays levels 0 and 1.0 against Stockfish at three levels.
+
+| Level | Stockfish | Pairs | LL · LD · DD/WL · WD · WW | Score | Elo [95%] |
+| --- | --- | --- | --- | --- | --- |
+| level-0 | stockfish-2100 | 125 | 3 · 3 · 33 · 7 · 79 | 0.812 | +254.2 [+205.1, +313.8] |
+| level-0 | stockfish-2500 | 125 | 17 · 9 · 53 · 12 · 34 | 0.574 | +51.8 [+11.6, +93.5] |
+| level-0 | stockfish-2650 | 125 | 74 · 13 · 33 · 3 · 2 | 0.192 | −249.6 [−305.1, −203.4] |
+| level-1 | stockfish-2100 | 125 | 3 · 0 · 35 · 9 · 78 | 0.818 | +261.1 [+213.0, +319.5] |
+| level-1 | stockfish-2500 | 125 | 23 · 6 · 56 · 11 · 29 | 0.534 | +23.7 [−17.0, +65.0] |
+| level-1 | stockfish-2650 | 125 | 72 · 19 · 30 · 3 · 1 | 0.184 | −258.7 [−312.3, −213.9] |
+
+The effect of aggression against each opponent is the Elo of level 1.0 less that of level 0:
+
+| Stockfish | Elo of level 0 | Elo of level 1.0 | Difference [95%] |
+| --- | --- | --- | --- |
+| stockfish-2100 | +254.2 | +261.1 | +6.9 [−69.1, +83.0] |
+| stockfish-2500 | +51.8 | +23.7 | −28.1 [−86.1, +29.8] |
+| stockfish-2650 | −249.6 | −258.7 | −9.1 [−79.9, +61.7] |
+
+![Elo of levels 0 and 1.0 against each Stockfish level](results/e3-elo.svg)
+
+| Level | Stockfish | Sacrifices / move | King pressure | Decisive | Plies |
+| --- | --- | --- | --- | --- | --- |
+| level-0 | stockfish-2100 | 0.0236 [0.0201, 0.0271] | 0.882 [0.822, 0.942] | 0.960 [0.936, 0.984] | 87.1 [79.8, 94.4] |
+| level-0 | stockfish-2500 | 0.0208 [0.0180, 0.0236] | 0.766 [0.712, 0.820] | 0.908 [0.872, 0.944] | 118.5 [109.1, 127.8] |
+| level-0 | stockfish-2650 | 0.0215 [0.0186, 0.0245] | 0.625 [0.584, 0.667] | 0.936 [0.906, 0.966] | 145.2 [134.1, 156.3] |
+| level-1 | stockfish-2100 | 0.0221 [0.0190, 0.0252] | 0.994 [0.931, 1.056] | 0.964 [0.941, 0.987] | 86.4 [79.0, 93.8] |
+| level-1 | stockfish-2500 | 0.0190 [0.0165, 0.0215] | 0.821 [0.768, 0.874] | 0.932 [0.901, 0.963] | 130.6 [120.4, 140.7] |
+| level-1 | stockfish-2650 | 0.0224 [0.0190, 0.0258] | 0.707 [0.662, 0.753] | 0.912 [0.877, 0.947] | 147.6 [137.5, 157.7] |
+
+![King pressure of levels 0 and 1.0 against each Stockfish level](results/e3-king-pressure.svg)
+
+**Answer.** No dependence is measurable at this scale. Against every level of Stockfish, level 1.0
+scores like level 0: the differences are +6.9 against the weaker one, −28.1 against the even one
+and −9.1 against the stronger one, and every interval holds 0. Against Stockfish the aggression
+costs much less than the 101.5 Elo it loses to level 0 in E1, so that loss is partly specific to
+playing the engine's own neutral style. The style still shows: the king pressure of level 1.0 is
+higher than that of level 0 against every opponent, 0.994 against 0.882, 0.821 against 0.766 and
+0.707 against 0.625, and for both levels it falls as the opponent grows stronger, while the
+sacrifice rate stays between 0.019 and 0.024.
+
+Level 0 scores +51.8 [+11.6, +93.5] against Stockfish 2500 here and 0.0 [−31.7, +31.7] in the
+measurement of the level on the first 200 positions; the intervals overlap, and E3 plays only the
+first 125.
+
+## Limitations
+
+* The runs have a quarter of the planned games, so differences under about 30 Elo in E1 and 40 Elo
+  in E2 and E3 stay unresolved; the full plan reproduces with one command per experiment.
+* `MAX` and the Stockfish levels were chosen from short matches of 400 games
+  ([ADR 0066](decisions/0066-calibration-of-the-max-profile.md),
+  [ADR 0067](decisions/0067-stockfish-levels-of-e3.md)), and the levels were measured against
+  level 0 only.
+* The sacrifice rate counts the static exchange on the destination square, so it misses sacrifices
+  that the exchange does not show and counts moves that lose material without intent.
+* The interval of the difference between two Elo values in RQ3 adds the half-widths of the two
+  independent intervals in quadrature, an approximation of a symmetric interval.

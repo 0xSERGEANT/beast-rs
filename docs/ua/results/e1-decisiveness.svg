@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="752" height="220" viewBox="0 0 752 220" role="img" aria-label="Share of decisive games">
+<title>Share of decisive games</title>
+<style>svg{--surface:#ffffff;--page:#f4f5f7;--border:#e3e5e8;--text:#191919;--muted:#666666;--grid:#ececec;--axis:#8a8a8a;--band:#f7f8fa;--hover:#eaf2fc;--blue:#257de0;--orange:#f47230;--whisker:#191919;}@media (prefers-color-scheme: dark){svg{--surface:#191919;--page:#111111;--border:#2e2e2e;--text:#efefef;--muted:#9c9c9c;--grid:#2a2a2a;--axis:#6b6b6b;--band:#1f1f1f;--hover:#1f2a3a;--blue:#338ced;--orange:#e76624;--whisker:#efefef;}}.chart text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px;fill:var(--text)}.chart .surface{fill:var(--surface)}.chart .title{font-size:15px;font-weight:650}.chart .subtitle,.chart .tick,.chart .interval{fill:var(--muted)}.chart .heading{fill:var(--muted);font-size:11px;font-weight:650;letter-spacing:.06em}.chart .band{fill:var(--band)}.chart .stripe{fill:transparent}.chart .row:hover .band,.chart .row:hover .stripe{fill:var(--hover)}.chart .grid{stroke:var(--grid);stroke-width:1}.chart .axis{stroke:var(--axis);stroke-width:1.5}.chart .bar{fill:var(--blue)}.chart .bar.negative{fill:var(--orange)}.chart .ci{stroke:var(--whisker);stroke-width:1.5;stroke-linecap:round}.chart .value{font-weight:650;font-variant-numeric:tabular-nums}.chart .interval{font-variant-numeric:tabular-nums}</style>
+<rect class="surface" width="752" height="220" rx="12"/>
+<text class="title" x="16" y="30">Share of decisive games</text>
+<text class="subtitle" x="16" y="50">e1-quick · 95% interval · 500 games per match against level-0</text>
+<line class="grid" x1="126.0" y1="66" x2="126.0" y2="186"/><text class="tick" x="126.0" y="206.0" text-anchor="middle">0.0</text>
+<line class="grid" x1="220.5" y1="66" x2="220.5" y2="186"/><text class="tick" x="220.5" y="206.0" text-anchor="middle">0.2</text>
+<line class="grid" x1="315.1" y1="66" x2="315.1" y2="186"/><text class="tick" x="315.1" y="206.0" text-anchor="middle">0.4</text>
+<line class="grid" x1="409.6" y1="66" x2="409.6" y2="186"/><text class="tick" x="409.6" y="206.0" text-anchor="middle">0.6</text>
+<line class="grid" x1="504.1" y1="66" x2="504.1" y2="186"/><text class="tick" x="504.1" y="206.0" text-anchor="middle">0.8</text>
+<g class="row" data-tip="level-0.25 against level-0: 0.794 [0.759, 0.829]"><title>level-0.25 against level-0: 0.794 [0.759, 0.829]</title><rect class="band" x="16" y="66.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="85.0" text-anchor="end">level-0.25</text>
+<path class="bar" d="M126.0,73.0H497.3Q501.3,73.0 501.3,77.0V85.0Q501.3,89.0 497.3,89.0H126.0Z"/>
+<line class="ci" x1="484.5" y1="81.0" x2="518.1" y2="81.0"/><line class="ci" x1="484.5" y1="77.0" x2="484.5" y2="85.0"/><line class="ci" x1="518.1" y1="77.0" x2="518.1" y2="85.0"/>
+<text x="562.0" y="85.0"><tspan class="value">0.794</tspan><tspan class="interval" dx="8">[0.759, 0.829]</tspan></text></g>
+<g class="row" data-tip="level-0.5 against level-0: 0.786 [0.750, 0.822]"><title>level-0.5 against level-0: 0.786 [0.750, 0.822]</title><rect class="stripe" x="16" y="96.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="115.0" text-anchor="end">level-0.5</text>
+<path class="bar" d="M126.0,103.0H493.5Q497.5,103.0 497.5,107.0V115.0Q497.5,119.0 493.5,119.0H126.0Z"/>
+<line class="ci" x1="480.5" y1="111.0" x2="514.5" y2="111.0"/><line class="ci" x1="480.5" y1="107.0" x2="480.5" y2="115.0"/><line class="ci" x1="514.5" y1="107.0" x2="514.5" y2="115.0"/>
+<text x="562.0" y="115.0"><tspan class="value">0.786</tspan><tspan class="interval" dx="8">[0.750, 0.822]</tspan></text></g>
+<g class="row" data-tip="level-0.75 against level-0: 0.778 [0.742, 0.814]"><title>level-0.75 against level-0: 0.778 [0.742, 0.814]</title><rect class="band" x="16" y="126.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="145.0" text-anchor="end">level-0.75</text>
+<path class="bar" d="M126.0,133.0H489.7Q493.7,133.0 493.7,137.0V145.0Q493.7,149.0 489.7,149.0H126.0Z"/>
+<line class="ci" x1="476.5" y1="141.0" x2="511.0" y2="141.0"/><line class="ci" x1="476.5" y1="137.0" x2="476.5" y2="145.0"/><line class="ci" x1="511.0" y1="137.0" x2="511.0" y2="145.0"/>
+<text x="562.0" y="145.0"><tspan class="value">0.778</tspan><tspan class="interval" dx="8">[0.742, 0.814]</tspan></text></g>
+<g class="row" data-tip="level-1 against level-0: 0.812 [0.778, 0.846]"><title>level-1 against level-0: 0.812 [0.778, 0.846]</title><rect class="stripe" x="16" y="156.0" width="720.0" height="30" rx="4"/>
+<text x="114.0" y="175.0" text-anchor="end">level-1</text>
+<path class="bar" d="M126.0,163.0H505.8Q509.8,163.0 509.8,167.0V175.0Q509.8,179.0 505.8,179.0H126.0Z"/>
+<line class="ci" x1="493.6" y1="171.0" x2="526.0" y2="171.0"/><line class="ci" x1="493.6" y1="167.0" x2="493.6" y2="175.0"/><line class="ci" x1="526.0" y1="167.0" x2="526.0" y2="175.0"/>
+<text x="562.0" y="175.0"><tspan class="value">0.812</tspan><tspan class="interval" dx="8">[0.778, 0.846]</tspan></text></g>
+<line class="axis" x1="126.0" y1="66" x2="126.0" y2="186"/>
+</svg>
